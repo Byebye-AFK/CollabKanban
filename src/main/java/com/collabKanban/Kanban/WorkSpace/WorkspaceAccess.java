@@ -27,6 +27,8 @@ import java.util.Set;
  *    is read-only). If the board belongs to a team, a MEMBER must also be on
  *    that team; OWNER and ADMIN can change every board in their workspace.
  *  - Managing people (workspace members, team members) needs OWNER or ADMIN.
+ *  - Deleting a workspace needs OWNER. Deleting a board uses the same rule
+ *    as editing it ({@link #requireBoardEditor}).
  */
 @Service
 public class WorkspaceAccess {
@@ -34,6 +36,7 @@ public class WorkspaceAccess {
     public static final Set<Role> ALL_ROLES = EnumSet.allOf(Role.class);
     public static final Set<Role> EDITORS = EnumSet.of(Role.OWNER, Role.ADMIN, Role.MEMBER);
     public static final Set<Role> MANAGERS = EnumSet.of(Role.OWNER, Role.ADMIN);
+    public static final Set<Role> OWNERS = EnumSet.of(Role.OWNER);
 
     private final WorkspaceMemberRepo workspaceMemberRepo;
     private final TeamMemberRepo teamMemberRepo;

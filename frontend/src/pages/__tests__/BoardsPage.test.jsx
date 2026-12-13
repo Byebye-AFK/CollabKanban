@@ -5,10 +5,16 @@ import userEvent from '@testing-library/user-event'
 
 const getDashboard = vi.fn()
 const getRecent = vi.fn(() => [])
+const deleteBoard = vi.fn()
 
 vi.mock('../../api/dashboardApi', async (importOriginal) => {
   const actual = await importOriginal()
   return { ...actual, getDashboard: (...a) => getDashboard(...a), getRecent: (...a) => getRecent(...a) }
+})
+
+vi.mock('../../api/boardApi', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, deleteBoard: (...a) => deleteBoard(...a) }
 })
 
 // The graph canvas pulls in three.js, which jsdom cannot run — this page
@@ -30,6 +36,7 @@ const workspace = {
 beforeEach(() => {
   getDashboard.mockReset()
   getRecent.mockReset().mockReturnValue([])
+  deleteBoard.mockReset()
 })
 
 describe('BoardsPage', () => {
@@ -165,5 +172,51 @@ describe('BoardsPage', () => {
 
     await userEvent.click(rail.getByRole('button', { name: 'Dashboard' }))
     expect(onNavigate).toHaveBeenCalledWith('dashboard')
+  })
+
+  test('deletes a board after confirmation and drops it from the list', async () => {
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    deleteBoard.mockResolvedValue({ boardId: 1 })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<BoardsPage user={{ name: 'Swathesh' }} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete Sprint 24' }))
+
+    await waitFor(() => expect(deleteBoard).toHaveBeenCalledWith(1))
+    expect(screen.queryByRole('heading', { name: 'Sprint 24' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Roadmap' })).toBeInTheDocument()
+    confirm.mockRestore()
+  })
+
+  test('leaves the board in place when deletion is cancelled', async () => {
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    render(<BoardsPage user={{ name: 'Swathesh' }} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete Sprint 24' }))
+
+    expect(deleteBoard).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Sprint 24' })).toBeInTheDocument()
+    confirm.mockRestore()
+  })
+
+  test('hides delete while showing sample data', async () => {
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: false })
+    render(<BoardsPage user={{ name: 'Swathesh' }} />)
+
+    await screen.findByRole('heading', { name: 'Sprint 24' })
+    expect(screen.queryByRole('button', { name: 'Delete Sprint 24' })).not.toBeInTheDocument()
+  })
+
+  test('hides delete for a viewer', async () => {
+    getDashboard.mockResolvedValue({
+      workspaces: [{ ...workspace, role: 'VIEWER' }],
+      stats: {},
+      live: true,
+    })
+    render(<BoardsPage user={{ name: 'Swathesh' }} />)
+
+    await screen.findByRole('heading', { name: 'Sprint 24' })
+    expect(screen.queryByRole('button', { name: 'Delete Sprint 24' })).not.toBeInTheDocument()
   })
 })

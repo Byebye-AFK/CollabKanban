@@ -59,7 +59,7 @@
 
 .lib-card {
   display: grid;
-  grid-template-columns: 20px minmax(120px, max-content) minmax(0, 1fr) auto 56px 76px 24px;
+  grid-template-columns: 20px minmax(120px, max-content) minmax(0, 1fr) auto 56px 76px auto;
   align-items: center;
   column-gap: 12px;
   min-height: 44px;
@@ -97,10 +97,14 @@
 .lib-members { justify-self: end; }
 .lib-nomembers { font-size: var(--fs-12); color: var(--text-4); white-space: nowrap; }
 
+.lib-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.lib-action-gap { width: 22px; height: 22px; }
 .lib-star { color: var(--text-4); }
 .lib-star:hover { color: var(--text-2); }
 .lib-star.is-on { color: var(--warning); }
 .lib-star.is-on:hover { color: var(--warning); background: var(--bg-hover); }
+.ui-iconbtn.lib-delete { color: var(--text-4); }
+.ui-iconbtn.lib-delete:hover { color: var(--danger); background: var(--danger-soft); }
 
 /* ── Progress ring ──────────────────────────────────────────── */
 .bds-ring {
@@ -158,6 +162,7 @@
 @media (max-width: 900px) {
   .lib-card,
   .tms-card { grid-template-columns: 20px minmax(0, 1fr) auto 24px; }
+  .lib-card { grid-template-columns: 20px minmax(0, 1fr) auto auto; }
   .lib-ws-chip,
   .lib-members,
   .lib-ring-gap,

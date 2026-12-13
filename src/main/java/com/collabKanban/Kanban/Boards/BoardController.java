@@ -25,4 +25,9 @@ public class BoardController {
     public ResponseEntity<BoardResponse> getBoards(@PathVariable Long id) {
         return ResponseEntity.ok(boardService.findBoards(id));
     }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<BoardResponse> deleteBoard(@PathVariable Long id) {
+        return ResponseEntity.ok(boardService.deleteBoard(id));
+    }
 }

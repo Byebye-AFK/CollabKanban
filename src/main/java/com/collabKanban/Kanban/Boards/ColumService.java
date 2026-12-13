@@ -34,7 +34,10 @@ public class ColumService {
         if (req.getBoardId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Board is required");
         }
-        Board board = boardRepo.findById(req.getBoardId())
+        // Locking the board row (not the top column) serialises creates on the
+        // same board, including the very first one, when there is no column to lock.
+        // Card create does the same with its column before reading the next position.
+        Board board = boardRepo.lockBoard(req.getBoardId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Board not found"));
         access.requireBoardEditor(board);
 

@@ -91,6 +91,14 @@ export function flattenBoards(workspaces = [], recent = []) {
   )
 }
 
+/** Roles that may change a board. Matches WorkspaceAccess.EDITORS. */
+const BOARD_EDITOR_ROLES = ['OWNER', 'ADMIN', 'MEMBER']
+
+/** True when this workspace role may delete a board. The server still checks team membership. */
+export function canDeleteBoard(role) {
+  return BOARD_EDITOR_ROLES.includes(role)
+}
+
 export const SORTS = [
   { id: 'name', label: 'Name (A–Z)' },
   { id: 'cards', label: 'Most cards' },

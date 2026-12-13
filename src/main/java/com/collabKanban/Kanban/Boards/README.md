@@ -12,12 +12,17 @@ column. Both of those links cascade fully, with orphan removal.
   - `POST /board/create`: body `CreateBoardReq`, returns `BoardResponse`
     (with an empty `columns` list).
   - `GET /board/{id}`: returns `BoardResponse`, with nested columns and cards.
+  - `DELETE /board/{id}`: returns the deleted `BoardResponse`. 404 when the
+    board is missing, 403 when the caller may not edit it.
 - `ColumController` (`@RequestMapping("column")`):
   - `POST /column/create`: body `CreateColumReq`, returns `ColumResponse`.
   - `GET /column/{id}`: returns `ColumResponse` with its cards.
   - `DELETE /column/{id}`: returns the deleted column's id, name and position.
 - `BoardService`:
   - `createBoard(CreateBoardReq)` (`@Transactional`).
+  - `deleteBoard(Long boardId)` (`@Transactional`): `requireBoardEditor`,
+    then unlink the board from its team and workspace and delete it.
+    Columns and cards cascade. The delete is flushed before return.
   - `findBoards(Long boardId)` (`@Transactional(readOnly = true)`): load or
     404, `requireBoardReader`, then `toResponse`.
   - `toResponse(Board)`: maps an already-loaded board. No access check and no
@@ -40,7 +45,8 @@ column. Both of those links cascade fully, with orphan removal.
   - `position`.
   - `board`: `@ManyToOne` on `boardId`, not null.
   - `cards`: `@OneToMany(mappedBy="colum", cascade=ALL, orphanRemoval=true)`.
-- `BoardRepo`: plain `JpaRepository<Board, Long>`.
+- `BoardRepo`: `lockBoard(Long)` takes a pessimistic write lock on the
+  board row. Otherwise a plain `JpaRepository<Board, Long>`.
 - `ColumRepo`:
   - `findByboard(Board)`.
   - `findTop(Board)`: highest non-null position, `ORDER BY c.position DESC
@@ -54,8 +60,8 @@ column. Both of those links cascade fully, with orphan removal.
     workspace").
   - `GET /board/{id}` and `GET /column/{id}`: any workspace member
     (`requireBoardReader`).
-  - Column create and delete: `requireBoardEditor` (on a team board a MEMBER
-    must also be on the team).
+  - Column create and delete, and board delete: `requireBoardEditor` (on a
+    team board a MEMBER must also be on the team).
 - Every lookup uses `findById` and fails with a 404 `ResponseStatusException`
   ("Board not found", "Column not found", "Workspace not found", "Team not
   found"). Controllers return 200 with the body; every failure comes from a
@@ -70,6 +76,8 @@ column. Both of those links cascade fully, with orphan removal.
 - Positions:
   - A new column uses the client's `position` when it is sent. Otherwise it
     gets the board's highest position + 1000, or 1000 for an empty board.
+    `createColum` locks the board row before that read, so two creates on
+    the same board cannot store the same next position.
   - A board's position is copied from the request.
 - `createColum` returns the saved entity, so `columnId` is set.
 - The team is optional, and `teamId` is null in the response for a board with
@@ -78,6 +86,9 @@ column. Both of those links cascade fully, with orphan removal.
 
 ## Side Effects
 - `createBoard` inserts a `Board` row and `createColum` inserts a `Colum` row.
+- `deleteBoard` deletes the board. Cascade plus orphan removal delete its
+  columns and their cards. The board is removed from its team and workspace
+  collections first.
 - `deleteColum` deletes the column, and cascade plus orphan removal delete its
   cards.
 - Removing a `Board` cascades to its columns and from them to their cards.

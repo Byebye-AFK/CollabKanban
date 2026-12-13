@@ -15,15 +15,19 @@ boards and teams pages.
     `members` lists). It no longer returns the JPA entity.
   - `GET /workspace/mine`: returns `List<WorkSpaceResponse>`. It reads no
     header itself; the caller comes from the SecurityContext.
+  - `DELETE /workspace/{id}`: returns the deleted `WorkSpaceResponse`.
+    Only an `OWNER` may delete. 404 when the workspace is missing, 403
+    when the caller is not the owner.
 - `WorkspacMemberController` (`@RequestMapping("/member")`; the class name has
   this spelling): `POST /member/addmembership`, body `AddWorkspaceMember`,
   returns `RoleResponse`.
 - `WorkspaceService`: `createWorkspace(CreateWorkspaceReq)`,
-  `getMyWorkspaces()`.
+  `getMyWorkspaces()`, `deleteWorkspace(Long)`.
 - `WorkspaceMemberService`: `addMembership(Long workSpaceId, Long userId, Role role)`.
 - `WorkspaceAccess` (`@Service`): `currentUser()`, `requireRole`,
   `requireMember`, `requireManager`, `requireBoardReader`,
-  `requireBoardEditor`, and the role sets `ALL_ROLES`, `EDITORS`, `MANAGERS`.
+  `requireBoardEditor`, and the role sets `ALL_ROLES`, `EDITORS`, `MANAGERS`,
+  `OWNERS`.
   See its class comment for the policy.
 - `Workspace` (`@Entity`):
   - `workspaceId`: IDENTITY.
@@ -61,6 +65,11 @@ boards and teams pages.
   5. 404 "User not found".
   6. 409 "`<name>` is already a member of this workspace". The unique
      constraint stays as a backstop for concurrent requests.
+- `deleteWorkspace` (`@Transactional`) requires `OWNERS`. It deletes boards
+  first (columns and cards cascade from each board), then teams (team
+  members cascade from each team), then memberships, then the workspace.
+  Each step is flushed so a board's `teamId` cannot still point at a team
+  that is being removed. The response is built before anything is deleted.
 - `getMyWorkspaces` (`@Transactional(readOnly = true)`) returns only workspaces
   where the caller has a membership row. Each entry has the id, the name, the
   caller's role, the *other* members, boards (mapped from the loaded entities
@@ -72,6 +81,8 @@ boards and teams pages.
 ## Side Effects
 - `createWorkspace` inserts a `Workspace` row and an `OWNER`
   `WorkspaceMembers` row. `addMembership` inserts a `WorkspaceMembers` row.
+- `deleteWorkspace` removes that workspace's boards, columns, cards, teams,
+  team members and memberships, then the workspace row.
 - `Workspace` cascades every operation to its members, boards and teams, and
   from boards on to columns and cards.
 - `getMyWorkspaces` still runs a role query and a members query per workspace;

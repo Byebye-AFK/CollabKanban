@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { createBoard, moveCard } from '../boardApi'
+import { createBoard, deleteBoard, moveCard } from '../boardApi'
 
 function mockFetch(body) {
   const fetchMock = vi.fn().mockResolvedValue({
@@ -37,6 +37,28 @@ describe('createBoard', () => {
     const fetchMock = mockFetch({})
 
     await expect(createBoard({ name: 'Sprint', workspaceId: 7 })).rejects.toThrow('Pick a team for the board.')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('deleteBoard', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  test('sends DELETE /board/{id}', async () => {
+    const fetchMock = mockFetch({ boardId: 9, name: 'Sprint 25' })
+
+    const deleted = await deleteBoard(9)
+
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(url).toBe('http://localhost:8080/board/9')
+    expect(options.method).toBe('DELETE')
+    expect(deleted.boardId).toBe(9)
+  })
+
+  test('rejects a missing id before calling the server', async () => {
+    const fetchMock = mockFetch({})
+
+    await expect(deleteBoard(null)).rejects.toThrow('Board is required.')
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })

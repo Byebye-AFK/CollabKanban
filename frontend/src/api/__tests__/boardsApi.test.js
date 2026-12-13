@@ -5,6 +5,7 @@ import {
   flattenBoards,
   sortBoards,
   filterBoards,
+  canDeleteBoard,
 } from '../boardsApi'
 
 /** A live-shaped board: columns, each holding cards. */
@@ -214,5 +215,18 @@ describe('filterBoards', () => {
 
   test('returns an empty array when nothing matches', () => {
     expect(filterBoards(boards, 'zzz')).toEqual([])
+  })
+})
+
+describe('canDeleteBoard', () => {
+  test('allows owners, admins and members', () => {
+    expect(canDeleteBoard('OWNER')).toBe(true)
+    expect(canDeleteBoard('ADMIN')).toBe(true)
+    expect(canDeleteBoard('MEMBER')).toBe(true)
+  })
+
+  test('refuses a viewer and a missing role', () => {
+    expect(canDeleteBoard('VIEWER')).toBe(false)
+    expect(canDeleteBoard(undefined)).toBe(false)
   })
 })

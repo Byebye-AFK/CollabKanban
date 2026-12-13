@@ -1,7 +1,7 @@
 import React from 'react'
 import Avatar from '../Avatar'
 import ProgressRing from './ProgressRing'
-import { StarIcon, BoardIcon } from '../shell/icons'
+import { StarIcon, BoardIcon, TrashIcon } from '../shell/icons'
 import { colorFor } from '../shell/palette'
 import { progressPercent } from '../../api/boardsApi'
 import { relativeTime } from '../../api/dashboardApi'
@@ -37,7 +37,7 @@ function progressLabel(progress) {
   return `${progress.done}/${progress.total} done`
 }
 
-export default function BoardCard({ board, index = 0, onOpen, isStarred = false, onToggleStar }) {
+export default function BoardCard({ board, index = 0, onOpen, isStarred = false, onToggleStar, onDelete }) {
   const { name, workspaceName, members, progress, lastVisitedAt } = board
 
   const percent = progressPercent(progress)
@@ -46,8 +46,16 @@ export default function BoardCard({ board, index = 0, onOpen, isStarred = false,
 
   const hasRing = progress.known && progress.total > 0
   const canStar = typeof onToggleStar === 'function'
+  const canDelete = typeof onDelete === 'function'
 
   const open = () => onOpen?.(board)
+
+  const remove = (event) => {
+    event.stopPropagation()
+    if (window.confirm(`Delete "${name}" and all of its columns and cards?`)) {
+      onDelete(board)
+    }
+  }
 
   return (
     <article
@@ -82,20 +90,35 @@ export default function BoardCard({ board, index = 0, onOpen, isStarred = false,
         {shown.length === 0 && <span className="lib-nomembers">No members</span>}
       </span>
 
-      {canStar ? (
-        <button
-          className={`ui-iconbtn is-sm lib-star${isStarred ? ' is-on' : ''}`}
-          // The row itself opens the board, so the star has to keep
-          // both its click and its Enter/Space to itself.
-          onClick={e => { e.stopPropagation(); onToggleStar(board) }}
-          onKeyDown={e => e.stopPropagation()}
-          aria-pressed={isStarred}
-          aria-label={isStarred ? `Unstar ${name}` : `Star ${name}`}
-          title={isStarred ? 'Remove from Starred' : 'Add to Starred'}
-        >
-          <StarIcon filled={isStarred} size={14} />
-        </button>
-      ) : <span className="lib-star-gap" />}
+      <span className="lib-actions">
+        {canDelete ? (
+          <button
+            type="button"
+            className="ui-iconbtn is-sm lib-delete"
+            onClick={remove}
+            onKeyDown={e => e.stopPropagation()}
+            aria-label={`Delete ${name}`}
+            title="Delete board"
+          >
+            <TrashIcon size={14} />
+          </button>
+        ) : <span className="lib-action-gap" aria-hidden="true" />}
+        {canStar ? (
+          <button
+            type="button"
+            className={`ui-iconbtn is-sm lib-star${isStarred ? ' is-on' : ''}`}
+            // The row itself opens the board, so the star has to keep
+            // both its click and its Enter/Space to itself.
+            onClick={e => { e.stopPropagation(); onToggleStar(board) }}
+            onKeyDown={e => e.stopPropagation()}
+            aria-pressed={isStarred}
+            aria-label={isStarred ? `Unstar ${name}` : `Star ${name}`}
+            title={isStarred ? 'Remove from Starred' : 'Add to Starred'}
+          >
+            <StarIcon filled={isStarred} size={14} />
+          </button>
+        ) : <span className="lib-action-gap" aria-hidden="true" />}
+      </span>
     </article>
   )
 }

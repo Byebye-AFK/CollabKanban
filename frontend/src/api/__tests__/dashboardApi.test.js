@@ -1,5 +1,14 @@
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { normalizeWorkspace, relativeTime, withBoard } from '../dashboardApi'
+import {
+  normalizeWorkspace,
+  relativeTime,
+  withBoard,
+  canDeleteWorkspace,
+  deleteWorkspace,
+  forgetVisit,
+  getRecent,
+  rememberVisit,
+} from '../dashboardApi'
 
 /** Exactly the shape Spring's WorkSpaceResponse serialises. */
 const apiWorkspace = {
@@ -199,6 +208,56 @@ describe('normalizeWorkspace boards', () => {
   })
 })
 
+describe('forgetVisit', () => {
+  afterEach(() => localStorage.clear())
+
+  test('drops one board and leaves the rest of the recent list', () => {
+    rememberVisit({ boardId: 1, name: 'Sprint', workspaceName: 'Product Core' })
+    rememberVisit({ boardId: 2, name: 'Roadmap', workspaceName: 'Product Core' })
+
+    forgetVisit(2)
+
+    expect(getRecent().map(r => r.boardId)).toEqual([1])
+  })
+})
+
+describe('canDeleteWorkspace', () => {
+  test('allows only the owner', () => {
+    expect(canDeleteWorkspace('OWNER')).toBe(true)
+    expect(canDeleteWorkspace('ADMIN')).toBe(false)
+    expect(canDeleteWorkspace('MEMBER')).toBe(false)
+    expect(canDeleteWorkspace('VIEWER')).toBe(false)
+  })
+})
+
+describe('deleteWorkspace', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  test('sends DELETE /workspace/{id}', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ workSpaceId: 7, name: 'Product Core' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const deleted = await deleteWorkspace(7)
+
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(url).toBe('http://localhost:8080/workspace/7')
+    expect(options.method).toBe('DELETE')
+    expect(deleted.workSpaceId).toBe(7)
+  })
+
+  test('rejects a missing id before calling the server', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(deleteWorkspace(undefined)).rejects.toThrow('Workspace is required.')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
 describe('cacheWorkspace', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -219,5 +278,25 @@ describe('cacheWorkspace', () => {
 
     expect(api.getCachedWorkspaces()[0].name).toBe('A2')
     expect(api.getCachedWorkspaces()[1]).toBe(other)
+  })
+
+  test('forgetWorkspace and forgetBoard drop them from the cache', async () => {
+    vi.resetModules()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve([
+        { workSpaceId: 7, name: 'A', boards: [{ boardId: 1, name: 'One' }, { boardId: 2, name: 'Two' }] },
+        { workSpaceId: 8, name: 'B', boards: [{ boardId: 3, name: 'Three' }] },
+      ]),
+    }))
+    const api = await import('../dashboardApi')
+    await api.getDashboard()
+
+    api.forgetBoard(1)
+    expect(api.getCachedWorkspaces()[0].boards.map(b => b.boardId)).toEqual([2])
+    expect(api.getCachedWorkspaces()[1].boards.map(b => b.boardId)).toEqual([3])
+
+    api.forgetWorkspace(8)
+    expect(api.getCachedWorkspaces().map(w => w.workspaceId)).toEqual([7])
   })
 })

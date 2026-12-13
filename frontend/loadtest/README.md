@@ -57,8 +57,12 @@ not run by Vitest.
 - Test data is namespaced so it can be found and deleted later. `kanban.js`
   uses `loadtest_<RUN_ID>_<VU>@example.com` emails [kanban.js:onboard];
   `race.mjs` prefixes emails and workspace names with `race_` [race.mjs:createUsers, createBoard].
-- Both scripts treat the create responses as unreliable for ids. They re-read
-  `GET /board/{id}` to find column and card ids [kanban.js:onboard, kanban.js:default, race.mjs:createBoard].
+- `POST /workspace/create` returns `WorkSpaceResponse`, whose id field is
+  `workSpaceId` (capital S). Both scripts read that field, and fall back to
+  `workspaceId` if a response ever uses the other spelling
+  [kanban.js:onboard, race.mjs:workspaceIdOf].
+- Both scripts treat column and card ids on create responses as unreliable.
+  They re-read `GET /board/{id}` to find them [kanban.js:onboard, kanban.js:default, race.mjs:createBoard].
 - `kanban.js` needs a real, existing user id in `ASSIGNEE_ID`; card create
   fails with a 500 without one [kanban.js:ASSIGNEE_ID].
 - `race.mjs` has no access to backend code, only its public API (see the file

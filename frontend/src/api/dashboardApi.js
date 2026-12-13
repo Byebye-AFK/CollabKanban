@@ -14,16 +14,34 @@ import { API_BASE_URL } from './config'
 
 const BASE_URL = API_BASE_URL
 
-async function request(path) {
+async function request(path, { method = 'GET' } = {}) {
   const token = localStorage.getItem('jwt_token')
   const res = await fetch(`${BASE_URL}${path}`, {
+    method,
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   })
   if (!res.ok) throw await parseApiError(res)
+  if (res.status === 204) return null
   return res.json()
+}
+
+/** Only the workspace owner may delete it. Matches WorkspaceAccess.OWNERS. */
+export function canDeleteWorkspace(role) {
+  return role === 'OWNER'
+}
+
+/**
+ * DELETE /workspace/{workspaceId}
+ * Removes the workspace and, on the server, its boards, columns, cards,
+ * teams and memberships. Anyone but the owner is rejected with 403.
+ * @param {number} workspaceId
+ */
+export async function deleteWorkspace(workspaceId) {
+  if (workspaceId == null) throw new Error('Workspace is required.')
+  return request(`/workspace/${workspaceId}`, { method: 'DELETE' })
 }
 
 // ── Recently visited (persisted locally) ─────────────────────
@@ -43,6 +61,14 @@ export function getRecent() {
   } catch {
     return []
   }
+}
+
+/** Drops one board from the recent list, so a deleted board is not still "last opened". */
+export function forgetVisit(boardId) {
+  try {
+    const next = getRecent().filter(r => r.boardId !== boardId)
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next))
+  } catch { /* storage unavailable — recents are a nicety, never a failure */ }
 }
 
 export function relativeTime(ts) {
@@ -240,6 +266,26 @@ export function cacheWorkspace(workspace) {
   lastWorkspaces = lastWorkspaces.map(ws =>
     ws.workspaceId === workspace.workspaceId ? workspace : ws,
   )
+}
+
+/** Drops one workspace from the cached load. Returns the list now cached. */
+export function forgetWorkspace(workspaceId) {
+  lastWorkspaces = lastWorkspaces.filter(ws => ws.workspaceId !== workspaceId)
+  return lastWorkspaces
+}
+
+/** Drops one board from every cached workspace. Returns the list now cached. */
+export function forgetBoard(boardId) {
+  lastWorkspaces = lastWorkspaces.map(ws => ({
+    ...ws,
+    boards: (ws.boards || []).filter(b => b.boardId !== boardId),
+  }))
+  return lastWorkspaces
+}
+
+/** Stats the dashboard tiles read, recomputed after a workspace or board is removed. */
+export function workspaceStats(workspaces) {
+  return summarise(workspaces, getRecent())
 }
 
 /**
