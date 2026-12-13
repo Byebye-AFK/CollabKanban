@@ -79,9 +79,18 @@ async function createUsers(count) {
   })
 }
 
+/** WorkSpaceResponse serialises the id as workSpaceId (capital S). */
+function workspaceIdOf(body) {
+  if (!body || typeof body !== 'object') return null
+  return body.workSpaceId ?? body.workspaceId ?? null
+}
+
 async function createBoard(token, name) {
   const ws = await call('POST', '/workspace/create', { token, body: { name } })
-  const workspaceId = ws.json?.workspaceId
+  const workspaceId = workspaceIdOf(ws.json)
+  if (workspaceId == null) {
+    throw new Error(`workspace create returned no workSpaceId (status ${ws.status})`)
+  }
   const board = await call('POST', '/board/create', { token, body: { name, workspaceId, position: 1 } })
   const boardId = board.json?.boardId
   await call('POST', '/column/create', { token, body: { name: 'To do', boardId } })
@@ -129,7 +138,7 @@ async function discoverUserIds(users, owner, probe) {
   }
 
   const scratch = await call('POST', '/workspace/create', { token: owner.token, body: { name: `race_scratch_${RUN_ID}` } })
-  const scratchId = scratch.json?.workspaceId
+  const scratchId = workspaceIdOf(scratch.json)
   const added = []
   for (let id = first; id < first + users.length; id++) {
     added.push(await call('POST', '/member/addmembership', { token: owner.token, body: { workSpaceId: scratchId, userId: id, role: 'MEMBER' } }))
@@ -302,7 +311,7 @@ async function deleteSameCard(users, board) {
 
 async function duplicateTeamMember(users, owner, target) {
   const ws = await call('POST', '/workspace/create', { token: owner.token, body: { name: `race_team_ws_${RUN_ID}` } })
-  const workSpaceId = ws.json?.workspaceId
+  const workSpaceId = workspaceIdOf(ws.json)
   await call('POST', '/member/addmembership', { token: owner.token, body: { workSpaceId, userId: owner.id, role: 'OWNER' } })
   await call('POST', '/member/addmembership', { token: owner.token, body: { workSpaceId, userId: target.id, role: 'MEMBER' } })
   const team = await call('POST', '/team/add', { token: owner.token, body: { teamName: 'race-team', workSpaceId } })

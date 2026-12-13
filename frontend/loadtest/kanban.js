@@ -56,7 +56,9 @@ function onboard() {
   const token = login.body
 
   const ws = post('/workspace/create', { name: `lt-ws-${__VU}` }, token, 'setup')
-  const workspaceId = ws.json('workspaceId')
+  // WorkSpaceResponse serialises the id as workSpaceId (capital S).
+  const workspaceId = ws.json('workSpaceId') || ws.json('workspaceId')
+  if (!workspaceId) return null
   const board = post('/board/create', { name: 'lt-board', workspaceId, position: 1 }, token, 'setup')
   const boardId = board.json('boardId')
   post('/column/create', { name: 'To do', boardId, position: 1 }, token, 'setup')

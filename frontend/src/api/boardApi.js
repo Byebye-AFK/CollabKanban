@@ -57,6 +57,17 @@ export async function createBoard({ name, workspaceId, teamId, position = 0 } = 
   })
 }
 
+/**
+ * DELETE /board/{boardId}
+ * Removes the board and, on the server, its columns and cards.
+ * Editors of the workspace may delete; a viewer is rejected with 403.
+ * @param {number} boardId
+ */
+export async function deleteBoard(boardId) {
+  if (boardId == null) throw new Error('Board is required.')
+  return request(`/board/${boardId}`, { method: 'DELETE' })
+}
+
 // ── Columns ───────────────────────────────────────────────────
 
 /**

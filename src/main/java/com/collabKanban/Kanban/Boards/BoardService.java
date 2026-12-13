@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Objects;
 
 @Service
@@ -64,6 +65,46 @@ public class BoardService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "That team belongs to another workspace");
         }
         return team;
+    }
+
+    // ── Delete ───────────────────────────────────────────────────────────
+    // Editors may delete a board. Columns and cards go with it through the
+    // board's cascade. The board is taken off its team and workspace first:
+    // the team does not cascade to boards, and the workspace does, so a board
+    // left in either collection is an FK error or is saved again on flush.
+    @Transactional
+    public BoardResponse deleteBoard(Long boardId) {
+        if (boardId == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Board not found");
+        }
+        Board board = boardRepo.findById(boardId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Board not found"));
+        access.requireBoardEditor(board);
+
+        BoardResponse response = toResponse(board);
+        detach(board);
+        boardRepo.delete(board);
+        boardRepo.flush();
+        return response;
+    }
+
+    private void detach(Board board) {
+        Team team = board.getTeam();
+        if (team != null) {
+            removeById(team.getBoards(), board.getBoardId());
+            board.setTeam(null);
+        }
+        Workspace workspace = board.getWorkspace();
+        if (workspace != null) {
+            removeById(workspace.getBoards(), board.getBoardId());
+        }
+    }
+
+    private static void removeById(List<Board> boards, Long boardId) {
+        if (boards == null || boardId == null) {
+            return;
+        }
+        boards.removeIf(existing -> existing != null && boardId.equals(existing.getBoardId()));
     }
 
     // ── Read ─────────────────────────────────────────────────────────────

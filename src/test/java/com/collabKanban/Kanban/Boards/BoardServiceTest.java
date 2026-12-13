@@ -178,4 +178,77 @@ class BoardServiceTest {
         assertEquals(3L, response.getPosition());
         assertTrue(response.getColumns().isEmpty());
     }
+
+    @Test
+    void deleteBoardReturns404ForUnknownBoard() {
+        when(boardRepo.findById(99L)).thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.deleteBoard(99L));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        assertEquals("Board not found", ex.getReason());
+        verify(boardRepo, never()).delete(any());
+        verifyNoInteractions(access);
+    }
+
+    @Test
+    void deleteBoardReturns404ForANullId() {
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.deleteBoard(null));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        verifyNoInteractions(boardRepo, access);
+    }
+
+    @Test
+    void deleteBoardPropagatesEditorDenial() {
+        Board board = board(1L, workspace(5L));
+        when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(access).requireBoardEditor(board);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.deleteBoard(1L));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verify(boardRepo, never()).delete(any());
+    }
+
+    @Test
+    void deleteBoardDetachesTeamAndWorkspaceThenDeletes() {
+        Workspace workspace = workspace(5L);
+        Team team = team(8L, workspace);
+        Board board = board(1L, workspace);
+        board.setName("Roadmap");
+        board.setPosition(3L);
+        board.setTeam(team);
+        workspace.getBoards().add(board);
+        team.getBoards().add(board);
+        when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
+
+        BoardResponse response = service.deleteBoard(1L);
+
+        verify(access).requireBoardEditor(board);
+        verify(boardRepo).delete(board);
+        verify(boardRepo).flush();
+        assertFalse(workspace.getBoards().contains(board));
+        assertFalse(team.getBoards().contains(board));
+        assertNull(board.getTeam());
+        assertSame(workspace, board.getWorkspace());
+        assertEquals(1L, response.getBoardId());
+        assertEquals("Roadmap", response.getName());
+        assertEquals(8L, response.getTeamId());
+        assertEquals(3L, response.getPosition());
+    }
+
+    @Test
+    void deleteBoardWorksWhenTheBoardHasNoTeam() {
+        Workspace workspace = workspace(5L);
+        Board board = board(1L, workspace);
+        workspace.getBoards().add(board);
+        when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
+
+        BoardResponse response = service.deleteBoard(1L);
+
+        verify(boardRepo).delete(board);
+        assertNull(response.getTeamId());
+        assertTrue(workspace.getBoards().isEmpty());
+    }
 }

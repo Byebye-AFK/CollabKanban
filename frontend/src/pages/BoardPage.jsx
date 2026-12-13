@@ -4,12 +4,14 @@ import { useBoardTeam } from '../hooks/useBoardTeam'
 import AppShell from '../components/shell/AppShell'
 import PageHeader from '../components/shell/PageHeader'
 import GooeyInput from '../components/ui/GooeyInput'
-import { BoardIcon, PlusIcon, RefreshIcon, WarnIcon } from '../components/shell/icons'
+import { BoardIcon, PlusIcon, RefreshIcon, TrashIcon, WarnIcon } from '../components/shell/icons'
 import KanbanBoard from '../components/KanbanBoard'
 import BoardMembers from '../components/board/BoardMembers'
 import DisplayMenu from '../components/board/DisplayMenu'
 import AddTeamMembersModal from '../components/teams/AddTeamMembersModal'
-import { getCachedWorkspaces } from '../api/dashboardApi'
+import { deleteBoard } from '../api/boardApi'
+import { canDeleteBoard } from '../api/boardsApi'
+import { getCachedWorkspaces, forgetBoard, forgetVisit } from '../api/dashboardApi'
 import { BOARD_VIEWS, filterColumnsByView } from '../api/boardStatus'
 import { getHidden, toggleHidden, partitionColumns, getDisplay, setDisplay } from '../api/boardPrefsApi'
 import { useRailNavigate } from '../hooks/useRailNavigate'
@@ -67,6 +69,8 @@ export default function BoardPage({
   // workspace the board was opened in.
   const { team, canManage, addMembers } = useBoardTeam(workspace, board?.teamId)
   const [addingPeople, setAddingPeople] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [notice, setNotice] = useState(null)
 
   const [query, setQuery] = useState('')
   const [collapsed, setCollapsed] = useState(false)
@@ -109,7 +113,28 @@ export default function BoardPage({
 
   const matchLabel = useMemo(() => countMatches(allColumns, query), [allColumns, query])
 
+  useEffect(() => {
+    if (!notice) return undefined
+    const t = setTimeout(() => setNotice(null), 2200)
+    return () => clearTimeout(t)
+  }, [notice])
+
   const title = board?.name || boardName || (boardId ? `Board ${boardId}` : 'Board')
+  const canDelete = canDeleteBoard(workspace?.role)
+
+  const handleDeleteBoard = async () => {
+    if (!window.confirm(`Delete "${title}" and all of its columns and cards?`)) return
+    setDeleting(true)
+    try {
+      await deleteBoard(boardId)
+      forgetBoard(boardId)
+      forgetVisit(boardId)
+      onBack?.()
+    } catch (err) {
+      setNotice(err.message || 'Could not delete the board')
+      setDeleting(false)
+    }
+  }
 
   const crumbs = [
     { label: workspace?.name || 'Boards', onClick: onBack },
@@ -223,6 +248,17 @@ export default function BoardPage({
             <PlusIcon size={12} />
             Column
           </button>
+          {canDelete && (
+            <button
+              type="button"
+              className="ui-btn is-danger"
+              onClick={handleDeleteBoard}
+              disabled={deleting || loading}
+            >
+              <TrashIcon size={12} />
+              Delete
+            </button>
+          )}
         </div>
       </div>
 
@@ -236,7 +272,7 @@ export default function BoardPage({
         />
       )}
 
-      {toast && <div className="ui-toast" role="status">{toast}</div>}
+      {(notice || toast) && <div className="ui-toast" role="status">{notice || toast}</div>}
     </AppShell>
   )
 }

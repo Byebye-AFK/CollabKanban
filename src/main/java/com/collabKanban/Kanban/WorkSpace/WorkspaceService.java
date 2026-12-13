@@ -1,5 +1,6 @@
 package com.collabKanban.Kanban.WorkSpace;
 
+import com.collabKanban.Kanban.Boards.Board;
 import com.collabKanban.Kanban.Boards.BoardService;
 import com.collabKanban.Kanban.DTO.CreateWorkspaceReq;
 import com.collabKanban.Kanban.Response.BoardResponse;
@@ -7,12 +8,14 @@ import com.collabKanban.Kanban.Response.TeamResponse;
 import com.collabKanban.Kanban.Response.UserResponse;
 import com.collabKanban.Kanban.Response.WorkSpaceResponse;
 import com.collabKanban.Kanban.Team.Team;
+import com.collabKanban.Kanban.Team.TeamRepo;
 import com.collabKanban.Kanban.UserSpace.Users;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -21,13 +24,15 @@ public class WorkspaceService {
     private final WorkspaceRepo workspaceRepo;
     private final WorkspaceMemberRepo workspaceMemberRepo;
     private final BoardService boardService;
+    private final TeamRepo teamRepo;
     private final WorkspaceAccess access;
 
     public WorkspaceService(WorkspaceRepo workspaceRepo, WorkspaceMemberRepo workspaceMemberRepo,
-                            BoardService boardService, WorkspaceAccess access) {
+                            BoardService boardService, TeamRepo teamRepo, WorkspaceAccess access) {
         this.workspaceRepo = workspaceRepo;
         this.workspaceMemberRepo = workspaceMemberRepo;
         this.boardService = boardService;
+        this.teamRepo = teamRepo;
         this.access = access;
     }
 
@@ -61,6 +66,66 @@ public class WorkspaceService {
         response.setBoards(List.of());
         response.setTeams(List.of());
         response.setMembers(List.of());
+        return response;
+    }
+
+    // ── Deleting a workspace ───────────────────────────────────
+    // Only an OWNER may delete one. Children are removed in FK order and
+    // flushed before the parent, because a board's teamId points at a team
+    // and both are cascaded from the workspace: deleting the team while a
+    // board still references it fails the constraint. Boards go first
+    // (columns and cards cascade from the board), then teams (team members
+    // cascade from the team), then memberships, then the workspace itself.
+    // Collections are cleared first so the workspace cascade does not try
+    // to delete a row that is already gone.
+    @Transactional
+    public WorkSpaceResponse deleteWorkspace(Long workspaceId) {
+        if (workspaceId == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found");
+        }
+        Workspace workspace = workspaceRepo.findById(workspaceId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found"));
+        access.requireRole(workspace, WorkspaceAccess.OWNERS);
+
+        Users user = access.currentUser();
+        WorkSpaceResponse response = toWorkspaceResponse(workspace, user);
+
+        List<Board> boards = workspace.getBoards() == null ? List.of() : workspace.getBoards();
+        List<Long> boardIds = new ArrayList<>(boards).stream().map(Board::getBoardId).toList();
+        for (Long boardId : boardIds) {
+            boardService.deleteBoard(boardId);
+        }
+        // deleteBoard already drops each board from this collection. Clear
+        // whatever is left so the workspace cascade cannot re-save a board
+        // whose row is already gone.
+        if (workspace.getBoards() != null) {
+            workspace.getBoards().clear();
+        }
+
+        List<Team> teams = new ArrayList<>(
+                workspace.getTeamsBworkspace() == null ? List.of() : workspace.getTeamsBworkspace());
+        if (workspace.getTeamsBworkspace() != null) {
+            workspace.getTeamsBworkspace().clear();
+        }
+        for (Team team : teams) {
+            if (team.getBoards() != null) {
+                team.getBoards().clear();
+            }
+            teamRepo.delete(team);
+        }
+        teamRepo.flush();
+
+        List<WorkspaceMembers> members = new ArrayList<>(
+                workspace.getMembers() == null ? List.of() : workspace.getMembers());
+        if (workspace.getMembers() != null) {
+            workspace.getMembers().clear();
+        }
+        for (WorkspaceMembers member : members) {
+            workspaceMemberRepo.delete(member);
+        }
+        workspaceMemberRepo.flush();
+
+        workspaceRepo.delete(workspace);
         return response;
     }
 

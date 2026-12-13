@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -61,13 +62,16 @@ class ColumServiceTest {
 
     @Test
     void createColumReturnsTheSavedId() {
-        when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
+        when(boardRepo.lockBoard(1L)).thenReturn(Optional.of(board));
         when(columRepo.findTop(board)).thenReturn(column(9L, 3000L, board));
         saveAssignsId(77L);
 
         ColumResponse response = service.createColum(columReq("Todo", 1L, null));
 
         verify(access).requireBoardEditor(board);
+        InOrder order = inOrder(boardRepo, columRepo);
+        order.verify(boardRepo).lockBoard(1L);
+        order.verify(columRepo).findTop(board);
         assertEquals(77L, response.getColumnId());
         assertEquals("Todo", response.getName());
         assertEquals(4000L, response.getPosition());
@@ -76,19 +80,20 @@ class ColumServiceTest {
 
     @Test
     void createColumHonorsClientPosition() {
-        when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
+        when(boardRepo.lockBoard(1L)).thenReturn(Optional.of(board));
         saveAssignsId(78L);
 
         ColumResponse response = service.createColum(columReq("Doing", 1L, 1500L));
 
         assertEquals(1500L, response.getPosition());
         assertEquals(1500L, savedColumn().getPosition());
+        verify(boardRepo).lockBoard(1L);
         verify(columRepo, never()).findTop(any());
     }
 
     @Test
     void createColumUses1000ForAnEmptyBoard() {
-        when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
+        when(boardRepo.lockBoard(1L)).thenReturn(Optional.of(board));
         when(columRepo.findTop(board)).thenReturn(null);
         saveAssignsId(79L);
 
@@ -100,13 +105,14 @@ class ColumServiceTest {
 
     @Test
     void createColumReturns404ForUnknownBoard() {
-        when(boardRepo.findById(1L)).thenReturn(Optional.empty());
+        when(boardRepo.lockBoard(1L)).thenReturn(Optional.empty());
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                 () -> service.createColum(columReq("Todo", 1L, null)));
 
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
         verify(columRepo, never()).save(any());
+        verifyNoInteractions(access);
     }
 
     @Test
@@ -120,7 +126,7 @@ class ColumServiceTest {
 
     @Test
     void createColumPropagatesEditorDenial() {
-        when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
+        when(boardRepo.lockBoard(1L)).thenReturn(Optional.of(board));
         doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(access).requireBoardEditor(board);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,

@@ -51,6 +51,7 @@ the parsed JSON otherwise. [boardApi.js:request]
 - `getBoard(boardId)`: `GET /board/{boardId}`. [boardApi.js:getBoard]
 - `createBoard({name, workspaceId, teamId, position = 0})`: `POST /board/create`.
   [boardApi.js:createBoard]
+- `deleteBoard(boardId)`: `DELETE /board/{boardId}`. [boardApi.js:deleteBoard]
 - `createColumn(columnPayload)`: `POST /column/create`. [boardApi.js:createColumn]
 - `deleteColumn(columnId)`: `DELETE /column/{columnId}`. [boardApi.js:deleteColumn]
 - `createCard(payload)`: `POST /card/create`. [boardApi.js:createCard]
@@ -101,6 +102,8 @@ are the ones actually requested.
 - `SORTS` holds the sort ids `name`, `cards`, `workspace` and `recent`.
   `sortBoards(boards, sortId)` and `filterBoards(boards, query)` sort and
   search the list. [boardsApi.js:SORTS, sortBoards, filterBoards]
+- `canDeleteBoard(role)` is true for `OWNER`, `ADMIN` and `MEMBER`.
+  [boardsApi.js:canDeleteBoard]
 
 ### `dashboardApi.js`
 
@@ -109,12 +112,17 @@ are the ones actually requested.
 - `normalizeWorkspace(workspace, index)` maps the Spring DTO to
   `{workspaceId, name, role, members, people, teams, boards}`.
   [dashboardApi.js:normalizeWorkspace]
-- `getCachedWorkspaces()`, `cacheWorkspace(workspace)` and
+- `getCachedWorkspaces()`, `cacheWorkspace(workspace)`,
+  `forgetWorkspace(workspaceId)`, `forgetBoard(boardId)` and
   `withBoard(workspaces, workspaceId, board)` work on the workspaces loaded by
-  the last `getDashboard()`.
-  [dashboardApi.js:getCachedWorkspaces, cacheWorkspace, withBoard]
-- `rememberVisit(entry)`, `getRecent()` and `relativeTime(ts)` handle recently
-  visited boards. [dashboardApi.js:rememberVisit, getRecent, relativeTime]
+  the last `getDashboard()`. `workspaceStats(workspaces)` recomputes the
+  dashboard tiles. `canDeleteWorkspace(role)` is true only for `OWNER`.
+  `deleteWorkspace(workspaceId)` calls `DELETE /workspace/{workspaceId}`.
+  [dashboardApi.js:getCachedWorkspaces, cacheWorkspace, withBoard, deleteWorkspace]
+- `rememberVisit(entry)`, `forgetVisit(boardId)`, `getRecent()` and
+  `relativeTime(ts)` handle recently visited boards. Deleting a board or
+  workspace calls `forgetVisit` so it is not still reported as last opened.
+  [dashboardApi.js:rememberVisit, getRecent, relativeTime]
 
 ### `library.js`
 
@@ -229,10 +237,10 @@ are the ones actually requested.
 
 - **Network (REST)**, all against `http://localhost:8080`:
   - `POST /user/login` and `POST /user/add` [authApi.js:login, signUp]
-  - `GET /board/{id}`, `POST /board/create`, `POST /column/create`,
-    `DELETE /column/{id}`, `POST /card/create`, `PUT /card/move/{id}` and
-    `DELETE /card/{id}` [boardApi.js]
-  - `GET /workspace/mine` [dashboardApi.js:getDashboard]
+  - `GET /board/{id}`, `POST /board/create`, `DELETE /board/{id}`,
+    `POST /column/create`, `DELETE /column/{id}`, `POST /card/create`,
+    `PUT /card/move/{id}` and `DELETE /card/{id}` [boardApi.js]
+  - `GET /workspace/mine` and `DELETE /workspace/{id}` [dashboardApi.js:getDashboard, deleteWorkspace]
   - `POST /team/addMember`, made one request at a time, and `POST /team/add`
     [teamsApi.js:addTeamMembers, createTeam]
 - **Network (WebSocket)**: a singleton STOMP `Client` on

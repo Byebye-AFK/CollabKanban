@@ -149,6 +149,38 @@ describe('BoardCard', () => {
       expect(onOpen).not.toHaveBeenCalled()
     })
 
+    test('deletes only after confirmation and does not open the board', async () => {
+      const onOpen = vi.fn()
+      const onDelete = vi.fn()
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+      const b = board()
+      render(<BoardCard board={b} onOpen={onOpen} onDelete={onDelete} />)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Delete Sprint 24' }))
+
+      expect(confirm).toHaveBeenCalledWith('Delete "Sprint 24" and all of its columns and cards?')
+      expect(onDelete).toHaveBeenCalledWith(b)
+      expect(onOpen).not.toHaveBeenCalled()
+      confirm.mockRestore()
+    })
+
+    test('keeps the board when deletion is cancelled', async () => {
+      const onDelete = vi.fn()
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+      render(<BoardCard board={board()} onDelete={onDelete} />)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Delete Sprint 24' }))
+
+      expect(onDelete).not.toHaveBeenCalled()
+      confirm.mockRestore()
+    })
+
+    test('shows no delete button when the card cannot be deleted', () => {
+      render(<BoardCard board={board()} />)
+
+      expect(screen.queryByRole('button', { name: 'Delete Sprint 24' })).not.toBeInTheDocument()
+    })
+
     test('starring by keyboard does not also open the board', async () => {
       const onOpen = vi.fn()
       const onToggleStar = vi.fn()

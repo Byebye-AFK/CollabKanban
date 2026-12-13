@@ -7,8 +7,9 @@ import LibraryToolbar from '../components/library/LibraryToolbar'
 import LibraryGrid from '../components/library/LibraryGrid'
 import LibraryGridSkeleton from '../components/library/LibraryGridSkeleton'
 import BoardCard from '../components/boards/BoardCard'
-import { getDashboard, getRecent } from '../api/dashboardApi'
-import { flattenBoards, filterBoards, sortBoards, SORTS } from '../api/boardsApi'
+import { deleteBoard } from '../api/boardApi'
+import { getDashboard, getRecent, forgetBoard, forgetVisit, workspaceStats } from '../api/dashboardApi'
+import { flattenBoards, filterBoards, sortBoards, SORTS, canDeleteBoard } from '../api/boardsApi'
 import { getStarred, toggleStar } from '../api/starredApi'
 import { useRailNavigate } from '../hooks/useRailNavigate'
 import '../styles/library.css'
@@ -50,6 +51,7 @@ export default function BoardLibraryPage({
   // Seeded from storage, then kept here so a star redraws the row it was
   // pressed on — and drops the board off the page, when this is Starred.
   const [starredIds, setStarredIds] = useState(getStarred)
+  const [notice, setNotice] = useState(null)
 
   useEffect(() => {
     let alive = true
@@ -78,7 +80,34 @@ export default function BoardLibraryPage({
 
   const { navigate, toast } = useRailNavigate(railId, onNavigate)
 
+  useEffect(() => {
+    if (!notice) return undefined
+    const t = setTimeout(() => setNotice(null), 2200)
+    return () => clearTimeout(t)
+  }, [notice])
+
   const openBoard = b => onOpenBoard?.(b.boardId, b.workspace, b.name)
+
+  // BoardCard confirms first. This only talks to the server and drops the
+  // row, including from the sidebar cache, without waiting for a refetch.
+  const handleDeleteBoard = async (board) => {
+    try {
+      await deleteBoard(board.boardId)
+      forgetBoard(board.boardId)
+      forgetVisit(board.boardId)
+      setData(prev => {
+        if (!prev) return prev
+        const workspaces = prev.workspaces.map(ws => ({
+          ...ws,
+          boards: (ws.boards || []).filter(b => b.boardId !== board.boardId),
+        }))
+        return { ...prev, workspaces, stats: workspaceStats(workspaces) }
+      })
+      setNotice(`Deleted ${board.name}`)
+    } catch (err) {
+      setNotice(err.message || 'Could not delete the board')
+    }
+  }
 
   return (
     <AppShell
@@ -158,6 +187,7 @@ export default function BoardLibraryPage({
                     onOpen={openBoard}
                     isStarred={starredIds.includes(board.boardId)}
                     onToggleStar={b => setStarredIds(toggleStar(b.boardId))}
+                    onDelete={data?.live && canDeleteBoard(board.role) ? handleDeleteBoard : undefined}
                   />
                 )}
               />
@@ -166,7 +196,7 @@ export default function BoardLibraryPage({
         </>
       )}
 
-      {toast && <div className="ui-toast" role="status">{toast}</div>}
+      {(notice || toast) && <div className="ui-toast" role="status">{notice || toast}</div>}
     </AppShell>
   )
 }

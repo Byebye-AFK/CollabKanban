@@ -10,7 +10,7 @@ import StatCards from '../components/dashboard/StatCards'
 import GraphView from '../components/dashboard/GraphView'
 import WorkspaceList from '../components/dashboard/WorkspaceList'
 import useScrollSpy from '../hooks/useScrollSpy'
-import { getDashboard, relativeTime } from '../api/dashboardApi'
+import { getDashboard, relativeTime, deleteWorkspace, canDeleteWorkspace, forgetWorkspace, forgetVisit, workspaceStats } from '../api/dashboardApi'
 import { boardProgress } from '../api/boardsApi'
 import './DashboardPage.css'
 
@@ -68,6 +68,7 @@ export default function DashboardPage({
   const [copied, setCopied] = useState(false)
   const [toast, setToast] = useState(null)
   const [openWs, setOpenWs] = useState(null)
+  const [deletingWorkspace, setDeletingWorkspace] = useState(false)
 
   const statsRef = useRef(null)
   const graphRef = useRef(null)
@@ -162,6 +163,29 @@ export default function DashboardPage({
 
   const openWorkspace = useCallback((ws) => setOpenWs(ws), [])
   const closeWorkspace = useCallback(() => setOpenWs(null), [])
+
+  const handleDeleteWorkspace = async (ws) => {
+    if (!window.confirm(`Delete "${ws.name}" and everything in it? This removes its boards, columns, cards, teams and members.`)) {
+      return
+    }
+    setDeletingWorkspace(true)
+    try {
+      await deleteWorkspace(ws.workspaceId)
+      forgetWorkspace(ws.workspaceId)
+      for (const board of ws.boards || []) forgetVisit(board.boardId)
+      setData(prev => {
+        if (!prev) return prev
+        const workspaces = prev.workspaces.filter(w => w.workspaceId !== ws.workspaceId)
+        return { ...prev, workspaces, stats: workspaceStats(workspaces) }
+      })
+      setOpenWs(null)
+      setToast(`Deleted ${ws.name}`)
+    } catch (err) {
+      setToast(err.message || 'Could not delete the workspace')
+    } finally {
+      setDeletingWorkspace(false)
+    }
+  }
 
   const workspaces = data?.workspaces ?? []
 
@@ -280,6 +304,19 @@ export default function DashboardPage({
           title={openWs.name}
           kicker={`${openWs.teams.length} teams · ${openWs.members.length} members · you are ${openWs.role.toLowerCase()}`}
           onClose={closeWorkspace}
+          footer={data?.live && canDeleteWorkspace(openWs.role) ? (
+            <>
+              <span className="ui-hint">Deletes every board, team and member.</span>
+              <button
+                type="button"
+                className="ui-btn is-danger"
+                onClick={() => handleDeleteWorkspace(openWs)}
+                disabled={deletingWorkspace}
+              >
+                Delete workspace
+              </button>
+            </>
+          ) : null}
         >
           <div className="dsh-boardlist">
             {openWs.boards.length === 0 && <div className="ui-empty">No boards in this workspace yet.</div>}
