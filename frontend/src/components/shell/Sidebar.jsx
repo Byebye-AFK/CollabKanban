@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { forwardRef, useState } from 'react'
 import Avatar from '../Avatar'
 import { Icon, GLYPHS, ChevronDown, BoardIcon, PlusIcon } from './icons'
 import { colorFor } from './palette'
@@ -144,7 +144,8 @@ function WorkspaceTree({ workspace, isInitiallyOpen, activeBoardId, onOpenBoard 
   )
 }
 
-export default function Sidebar({
+const Sidebar = forwardRef(function Sidebar({
+  id,
   active = 'dashboard',
   collapsed = false,
   user,
@@ -153,12 +154,14 @@ export default function Sidebar({
   onNavigate,
   onOpenBoard,
   onSignOut,
-}) {
+}, ref) {
   const top = NAV.filter(item => item.group === null)
   const library = NAV.filter(item => item.group === 'Workspace')
 
   return (
     <nav
+      ref={ref}
+      id={id}
       className={`app-sidebar${collapsed ? ' is-collapsed' : ''}`}
       aria-label="Primary"
       aria-hidden={collapsed || undefined}
@@ -212,4 +215,6 @@ export default function Sidebar({
       </div>
     </nav>
   )
-}
+})
+
+export default Sidebar

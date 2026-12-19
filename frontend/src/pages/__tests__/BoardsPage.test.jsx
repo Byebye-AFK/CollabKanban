@@ -146,16 +146,16 @@ describe('BoardsPage', () => {
     expect(screen.getByText(/sorted by most cards/)).toBeInTheDocument()
   })
 
-  test('collapses the sidebar from the top bar', async () => {
+  test('starts with the sidebar put away and opens it from the arrow tab', async () => {
     getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
     const { container } = render(<BoardsPage user={{ name: 'Swathesh' }} />)
     await screen.findByRole('heading', { name: 'Sprint 24' })
 
-    expect(container.querySelector('.app-sidebar.is-collapsed')).toBeNull()
-
-    await userEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
-
     expect(container.querySelector('.app-sidebar.is-collapsed')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open sidebar' }))
+
+    expect(container.querySelector('.app-sidebar.is-collapsed')).toBeNull()
   })
 
   test('routes rail clicks for other pages but not its own', async () => {
@@ -165,12 +165,17 @@ describe('BoardsPage', () => {
     await screen.findByRole('heading', { name: 'Sprint 24' })
 
     // Scoped to the rail: the top bar also carries a "Dashboard" button.
-    const rail = within(screen.getByRole('navigation', { name: 'Primary' }))
+    const rail = () => within(screen.getByRole('navigation', { name: 'Primary' }))
+    const openRail = () => userEvent.click(screen.getByRole('button', { name: 'Open sidebar' }))
 
-    await userEvent.click(rail.getByRole('button', { name: 'Boards' }))
+    await openRail()
+
+    await userEvent.click(rail().getByRole('button', { name: 'Boards' }))
     expect(onNavigate).not.toHaveBeenCalled()
 
-    await userEvent.click(rail.getByRole('button', { name: 'Dashboard' }))
+    // Picking any item puts the drawer away, so it is opened again.
+    await openRail()
+    await userEvent.click(rail().getByRole('button', { name: 'Dashboard' }))
     expect(onNavigate).toHaveBeenCalledWith('dashboard')
   })
 

@@ -73,7 +73,6 @@ export default function BoardPage({
   const [notice, setNotice] = useState(null)
 
   const [query, setQuery] = useState('')
-  const [collapsed, setCollapsed] = useState(false)
   const [createColumnOpen, setCreateColumnOpen] = useState(false)
   const [view, setView] = useState('all')
   const [hiddenIds, setHiddenIds] = useState(() => getHidden(boardId))
@@ -179,7 +178,6 @@ export default function BoardPage({
   return (
     <AppShell
       active="boards"
-      collapsed={collapsed}
       user={user}
       workspaces={getCachedWorkspaces()}
       activeBoardId={boardId}
@@ -187,7 +185,7 @@ export default function BoardPage({
       onOpenBoard={onOpenBoard}
       onSignOut={onSignOut}
     >
-      <PageHeader crumbs={crumbs} collapsed={collapsed} onToggleCollapse={() => setCollapsed(c => !c)}>
+      <PageHeader crumbs={crumbs}>
         {/* Only shown when live updates are off. A board that has quietly
             stopped updating looks identical to a quiet board. */}
         {!isLive && (

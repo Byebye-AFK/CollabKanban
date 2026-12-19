@@ -147,12 +147,17 @@ describe('TeamsPage', () => {
     render(<TeamsPage user={{ name: 'Swathesh' }} onNavigate={onNavigate} />)
     await screen.findByRole('heading', { name: 'Design' })
 
-    const rail = within(screen.getByRole('navigation', { name: 'Primary' }))
+    const rail = () => within(screen.getByRole('navigation', { name: 'Primary' }))
+    const openRail = () => userEvent.click(screen.getByRole('button', { name: 'Open sidebar' }))
 
-    await userEvent.click(rail.getByRole('button', { name: 'Teams' }))
+    await openRail()
+
+    await userEvent.click(rail().getByRole('button', { name: 'Teams' }))
     expect(onNavigate).not.toHaveBeenCalled()
 
-    await userEvent.click(rail.getByRole('button', { name: 'Boards' }))
+    // Picking any item puts the drawer away, so it is opened again.
+    await openRail()
+    await userEvent.click(rail().getByRole('button', { name: 'Boards' }))
     expect(onNavigate).toHaveBeenCalledWith('boards')
   })
 

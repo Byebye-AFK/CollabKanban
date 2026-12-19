@@ -1,30 +1,19 @@
 import React from 'react'
-import { SidebarIcon, Chevron } from './icons'
+import { Chevron } from './icons'
 
 /**
- * The thin bar across the top of the main panel: sidebar toggle,
- * breadcrumb, and a slot on the right for the page's own controls.
+ * The thin bar across the top of the main panel: breadcrumb, and a
+ * slot on the right for the page's own controls. The sidebar has its
+ * own arrow toggle (see SidebarToggle).
  *
  * @param {Array<string|{label: string, onClick?: Function}>} crumbs
  *   the trail, last item being the current page
  */
-export default function PageHeader({ crumbs = [], collapsed = false, onToggleCollapse, children }) {
+export default function PageHeader({ crumbs = [], children }) {
   const items = crumbs.map(c => (typeof c === 'string' ? { label: c } : c))
 
   return (
     <header className="app-header">
-      {onToggleCollapse && (
-        <button
-          className="ui-iconbtn"
-          onClick={onToggleCollapse}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          aria-expanded={!collapsed}
-          title={collapsed ? 'Show sidebar' : 'Hide sidebar'}
-        >
-          <SidebarIcon />
-        </button>
-      )}
-
       <nav className="app-crumbs" aria-label="Breadcrumb">
         {items.map((item, i) => {
           const isLast = i === items.length - 1
