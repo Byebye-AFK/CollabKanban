@@ -8,6 +8,7 @@ import { BoardIcon, PlusIcon, RefreshIcon, TrashIcon, WarnIcon } from '../compon
 import KanbanBoard from '../components/KanbanBoard'
 import BoardMembers from '../components/board/BoardMembers'
 import DisplayMenu from '../components/board/DisplayMenu'
+import KanbanModeToggle from '../components/board/KanbanModeToggle'
 import AddTeamMembersModal from '../components/teams/AddTeamMembersModal'
 import { deleteBoard } from '../api/boardApi'
 import { canDeleteBoard } from '../api/boardsApi'
@@ -63,11 +64,13 @@ export default function BoardPage({
     moveCard,
     deleteCard,
     deleteColumn,
+    changeColumnType,
+    setKanbanMode,
   } = useBoard()
 
   // The board only carries its team's id; the team itself comes from the
   // workspace the board was opened in.
-  const { team, canManage, addMembers } = useBoardTeam(workspace, board?.teamId)
+  const { team, canManage, addMembers: addTeamMembers } = useBoardTeam(workspace, board?.teamId)
   const [addingPeople, setAddingPeople] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [notice, setNotice] = useState(null)
@@ -86,11 +89,35 @@ export default function BoardPage({
     return () => disconnectBoardSocket()
   }, [boardId, loadBoard, connectBoardSocket, disconnectBoardSocket])
 
-  // The modal collects a name; the hook wants the board it belongs to.
+  // The Kanban limits follow the team size, which only the server counts,
+  // so a bigger team means reloading the board for its new limits.
+  const addMembers = useCallback(async (userIds) => {
+    const result = await addTeamMembers(userIds)
+    if (result?.added?.length > 0) loadBoard(boardId)
+    return result
+  }, [addTeamMembers, loadBoard, boardId])
+
+  // The modal collects a name and type; the hook wants the board it belongs to.
   const handleAddColumn = useCallback(
-    (name) => addColumn(board?.boardId ?? boardId, name),
+    (name, type) => addColumn(board?.boardId ?? boardId, name, type),
     [addColumn, board, boardId]
   )
+
+  const handleChangeColumnType = useCallback(async (columnId, type) => {
+    try {
+      await changeColumnType(columnId, type)
+    } catch (err) {
+      setNotice(err.message || 'Could not change the column type')
+    }
+  }, [changeColumnType])
+
+  const handleToggleKanban = useCallback(async (enabled) => {
+    try {
+      await setKanbanMode(enabled)
+    } catch (err) {
+      setNotice(err.message || 'Could not change Kanban mode')
+    }
+  }, [setKanbanMode])
 
   const toggleColumn = useCallback(
     (columnId) => setHiddenIds(toggleHidden(boardId, columnId)),
@@ -169,6 +196,7 @@ export default function BoardPage({
         onDeleteCard={deleteCard}
         onDeleteColumn={deleteColumn}
         onHideColumn={toggleColumn}
+        onChangeColumnType={handleChangeColumnType}
         onShowColumn={toggleColumn}
         onMoveCard={moveCard}
       />
@@ -241,6 +269,9 @@ export default function BoardPage({
           <button className="ui-iconbtn" onClick={() => loadBoard(boardId)} aria-label="Refresh" title="Refresh">
             <RefreshIcon size={15} />
           </button>
+          {board && (
+            <KanbanModeToggle board={board} columns={allColumns} onToggle={handleToggleKanban} />
+          )}
           <DisplayMenu display={display} onChange={changeDisplay} />
           <button className="ui-btn" onClick={() => setCreateColumnOpen(true)}>
             <PlusIcon size={12} />

@@ -25,6 +25,11 @@ public class Colum {
 
     private Long position;
 
+    // Nullable in the table so columns made before types existed still load;
+    // every new column must be given one.
+    @Enumerated(EnumType.STRING)
+    private ColumnType type;
+
     @ManyToOne
     @JoinColumn(name="boardId",nullable = false)
     private Board board;

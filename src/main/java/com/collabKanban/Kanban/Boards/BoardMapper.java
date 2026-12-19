@@ -40,8 +40,20 @@ final class BoardMapper {
         response.setPosition(board.getPosition());
         Team team = board.getTeam();
         response.setTeamId(team == null ? null : team.getTeamId());
+        int teamSize = teamSize(team);
+        response.setKanbanMode(board.isKanbanModeOn());
+        response.setTeamSize(teamSize);
+        response.setTodoLimit(KanbanRules.todoLimit(teamSize));
+        response.setInProgressLimit(KanbanRules.inProgressLimit(teamSize));
         response.setColumns(toColumResponses(board.getColumns()));
         return response;
+    }
+
+    static int teamSize(Team team) {
+        if (team == null || team.getTeamMembers() == null) {
+            return 0;
+        }
+        return team.getTeamMembers().size();
     }
 
     static List<ColumResponse> toColumResponses(List<Colum> columns) {
@@ -56,6 +68,7 @@ final class BoardMapper {
         response.setColumnId(column.getColumnId());
         response.setName(column.getName());
         response.setPosition(column.getPosition());
+        response.setType(column.getType());
         response.setCards(toCardResponses(column.getCards()));
         return response;
     }

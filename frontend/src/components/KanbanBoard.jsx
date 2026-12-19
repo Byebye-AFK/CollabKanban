@@ -1,8 +1,9 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useRef, useState } from 'react'
 import KanbanColumn from './KanbanColumn'
 import CreateColumnModal from './CreateColumnModal'
 import HiddenColumns from './board/HiddenColumns'
 import { BoardIcon, PlusIcon } from './shell/icons'
+import { kanbanUsage, kanbanWarning } from '../api/boardStatus'
 
 /** How long a dropped card keeps its "just landed" settle animation. */
 const LANDED_MS = 700
@@ -29,6 +30,7 @@ export default function KanbanBoard({
   onDeleteColumn,
   onHideColumn,
   onShowColumn,
+  onChangeColumnType,
   onMoveCard,
 }) {
   const [drag, setDrag] = useState(null)
@@ -57,6 +59,17 @@ export default function KanbanBoard({
       setLandedCardId(null)
     }
   }, [onMoveCard])
+
+  // Kanban limits count every column on the board, hidden ones included,
+  // and every column of an over-limit type carries the warning.
+  const usage = useMemo(
+    () => (board?.kanbanMode ? kanbanUsage(board.columns, board) : null),
+    [board]
+  )
+  const warningFor = useCallback(
+    (col) => kanbanWarning(col, usage, board?.teamSize ?? 0),
+    [usage, board]
+  )
 
   const createModal = createColumnOpen && (
     <CreateColumnModal onSubmit={onAddColumn} onClose={() => onCreateColumnOpen(false)} />
@@ -103,13 +116,20 @@ export default function KanbanBoard({
             onDeleteCard={onDeleteCard}
             onDeleteColumn={onDeleteColumn}
             onHideColumn={onHideColumn}
+            onChangeColumnType={onChangeColumnType}
+            kanbanWarning={warningFor(col)}
             onMoveCard={handleMoveCard}
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
           />
         ))}
 
-        <HiddenColumns columns={hiddenColumns} onShow={onShowColumn} onMoveCard={handleMoveCard} />
+        <HiddenColumns
+          columns={hiddenColumns}
+          onShow={onShowColumn}
+          onMoveCard={handleMoveCard}
+          warningFor={warningFor}
+        />
       </div>
 
       {createModal}

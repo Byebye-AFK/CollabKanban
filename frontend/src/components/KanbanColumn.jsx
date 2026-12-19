@@ -1,16 +1,16 @@
 import React, { useCallback, useRef, useState } from 'react'
 import TaskCard from './TaskCard'
 import CreateCardModal from './CreateCardModal'
-import { StatusIcon, MoreIcon, PlusIcon, EyeOffIcon, TrashIcon } from './shell/icons'
-import { columnStatus, cardKey } from '../api/boardStatus'
+import { StatusIcon, MoreIcon, PlusIcon, EyeOffIcon, TrashIcon, WarnIcon, CheckIcon } from './shell/icons'
+import { statusOf, cardKey, COLUMN_TYPES } from '../api/boardStatus'
 import { useDismiss } from '../hooks/useDismiss'
 
 /** Column entrance stagger, and the column count past which it stops growing. */
 const STAGGER_MS = 40
 const MAX_STAGGER_STEPS = 8
 
-/** The column's ⋯ menu: hide it into the side panel, or delete it. */
-function ColumnMenu({ column, onHide, onDelete }) {
+/** The column's ⋯ menu: set its type, hide it into the side panel, or delete it. */
+function ColumnMenu({ column, onHide, onDelete, onChangeType }) {
   const [isOpen, setOpen] = useState(false)
   const rootRef = useRef(null)
   const close = useCallback(() => setOpen(false), [])
@@ -28,6 +28,19 @@ function ColumnMenu({ column, onHide, onDelete }) {
       </button>
       {isOpen && (
         <div className="ui-menu" role="menu">
+          <div className="ui-menu-label">Column type</div>
+          {COLUMN_TYPES.map(t => (
+            <button
+              key={t.id}
+              role="menuitemradio"
+              aria-checked={column.type === t.id}
+              onClick={() => { close(); if (column.type !== t.id) onChangeType?.(column.columnId, t.id) }}
+            >
+              <StatusIcon status={t.status} size={14} /> {t.label}
+              {column.type === t.id && <CheckIcon size={13} className="brd-menu-check" />}
+            </button>
+          ))}
+          <div className="ui-menu-sep" />
           <button role="menuitem" onClick={() => { close(); onHide?.(column.columnId) }}>
             <EyeOffIcon size={14} /> Hide column
           </button>
@@ -71,6 +84,8 @@ export default function KanbanColumn({
   onDeleteCard,
   onDeleteColumn,
   onHideColumn,
+  onChangeColumnType,
+  kanbanWarning = null,
   onMoveCard,
   onDragStart,
   onDragEnd,
@@ -78,7 +93,8 @@ export default function KanbanColumn({
   const [hoverSlot, setHoverSlot] = useState(null)
   const [showAddCard, setShowAddCard] = useState(false)
 
-  const status = columnStatus(column.name)
+  const status = statusOf(column)
+  const untyped = !column.type && !column._isOptimistic
   const cards = column.cards ?? []
 
   // Cards are filtered for display only — slot indices stay anchored to
@@ -165,6 +181,7 @@ export default function KanbanColumn({
     'brd-col',
     hoverSlot !== null && 'is-over',
     isDraggingAny && 'is-dragging-any',
+    kanbanWarning && 'is-over-limit',
   ].filter(Boolean).join(' ')
 
   return (
@@ -181,8 +198,18 @@ export default function KanbanColumn({
           <span className="brd-col-count">
             {q ? `${visible.length}/${cards.length}` : cards.length}
           </span>
+          {kanbanWarning && (
+            <span className="brd-col-warn" role="img" aria-label={kanbanWarning} title={kanbanWarning}>
+              <WarnIcon size={14} />
+            </span>
+          )}
           <div className="brd-col-actions">
-            <ColumnMenu column={column} onHide={onHideColumn} onDelete={onDeleteColumn} />
+            <ColumnMenu
+              column={column}
+              onHide={onHideColumn}
+              onDelete={onDeleteColumn}
+              onChangeType={onChangeColumnType}
+            />
             <button
               className="ui-iconbtn is-sm"
               onClick={() => setShowAddCard(true)}
@@ -193,6 +220,25 @@ export default function KanbanColumn({
             </button>
           </div>
         </header>
+
+        {/* Columns made before types existed: ask once, so the Kanban
+            rules know whether to count their cards. */}
+        {untyped && (
+          <div className="brd-col-untyped" role="group" aria-label={`Set a type for ${column.name}`}>
+            <span>Is this column</span>
+            {COLUMN_TYPES.map(t => (
+              <button
+                key={t.id}
+                type="button"
+                className="ui-chip"
+                onClick={() => onChangeColumnType?.(column.columnId, t.id)}
+              >
+                <StatusIcon status={t.status} size={12} />
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Empty space below the last card, or in an empty column, drops
             at the end. Only a drag over the list itself counts — events

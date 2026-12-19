@@ -71,18 +71,45 @@ export async function deleteBoard(boardId) {
 // ── Columns ───────────────────────────────────────────────────
 
 /**
- * POST /boards/{boardId}/columns
- * Creates a new column on the board.
- * @param {number} boardId
- * @param {string} name
- * @param {{ boardId: number, name: string, position:number}} columnPayload
+ * POST /column/create
+ * Creates a new column on the board. The type is required: the server
+ * answers 400 without one.
+ * @param {{ boardId: number, name: string, type: 'TODO'|'IN_PROGRESS'|'DONE', position?: number }} columnPayload
  */
 export async function createColumn(columnPayload) {
+  if (!columnPayload?.type) throw new Error('Say whether the column is To do, In progress or Done.')
   return request(`/column/create`, {
     method: 'POST',
     body: JSON.stringify(columnPayload),
   })
 }
+/**
+ * PUT /column/{columnId}/type
+ * Changes whether a column is To do, In progress or Done.
+ * @param {number} columnId
+ * @param {'TODO'|'IN_PROGRESS'|'DONE'} type
+ */
+export async function setColumnType(columnId, type) {
+  if (!type) throw new Error('Pick a column type.')
+  return request(`/column/${columnId}/type`, {
+    method: 'PUT',
+    body: JSON.stringify({ type }),
+  })
+}
+
+/**
+ * PUT /board/{boardId}/kanban-mode
+ * Turns the board's Kanban limits on or off for everyone on it.
+ * @param {number} boardId
+ * @param {boolean} enabled
+ */
+export async function setKanbanMode(boardId, enabled) {
+  return request(`/board/${boardId}/kanban-mode`, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled: Boolean(enabled) }),
+  })
+}
+
 export async function deleteColumn(columnId) {
   
   return request(`/column/${columnId}`, {

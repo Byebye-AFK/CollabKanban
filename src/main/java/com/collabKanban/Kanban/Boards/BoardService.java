@@ -1,12 +1,14 @@
 package com.collabKanban.Kanban.Boards;
 
 import com.collabKanban.Kanban.DTO.CreateBoardReq;
+import com.collabKanban.Kanban.DTO.KanbanModeReq;
 import com.collabKanban.Kanban.Response.BoardResponse;
 import com.collabKanban.Kanban.Team.Team;
 import com.collabKanban.Kanban.Team.TeamRepo;
 import com.collabKanban.Kanban.WorkSpace.Workspace;
 import com.collabKanban.Kanban.WorkSpace.WorkspaceAccess;
 import com.collabKanban.Kanban.WorkSpace.WorkspaceRepo;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,12 +23,15 @@ public class BoardService {
     private final BoardRepo boardRepo;
     private final TeamRepo teamRepo;
     private final WorkspaceAccess access;
+    private final ApplicationEventPublisher events;
 
-    public BoardService(WorkspaceRepo workspaceRepo, BoardRepo boardRepo, TeamRepo teamRepo, WorkspaceAccess access) {
+    public BoardService(WorkspaceRepo workspaceRepo, BoardRepo boardRepo, TeamRepo teamRepo, WorkspaceAccess access,
+                        ApplicationEventPublisher events) {
         this.workspaceRepo = workspaceRepo;
         this.boardRepo = boardRepo;
         this.teamRepo = teamRepo;
         this.access = access;
+        this.events = events;
     }
 
     // ── Create ───────────────────────────────────────────────────────────
@@ -65,6 +70,29 @@ public class BoardService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "That team belongs to another workspace");
         }
         return team;
+    }
+
+    // ── Kanban mode ──────────────────────────────────────────────────────
+    // Turns the team-size WIP limits on or off for everyone on the board.
+    @Transactional
+    public BoardResponse setKanbanMode(Long boardId, KanbanModeReq req) {
+        if (req == null || req.getEnabled() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Say whether Kanban mode is on or off");
+        }
+        Board board = requireBoard(boardId);
+        access.requireBoardEditor(board);
+        board.setKanbanMode(req.getEnabled());
+        BoardResponse response = toResponse(boardRepo.save(board));
+        events.publishEvent(new BoardChangedEvent(board.getBoardId(), "kanban-mode"));
+        return response;
+    }
+
+    private Board requireBoard(Long boardId) {
+        if (boardId == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Board not found");
+        }
+        return boardRepo.findById(boardId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Board not found"));
     }
 
     // ── Delete ───────────────────────────────────────────────────────────

@@ -1,8 +1,10 @@
 package com.collabKanban.Kanban.Boards;
 
 import com.collabKanban.Kanban.DTO.CreateColumReq;
+import com.collabKanban.Kanban.DTO.UpdateColumnTypeReq;
 import com.collabKanban.Kanban.Response.ColumResponse;
 import com.collabKanban.Kanban.WorkSpace.WorkspaceAccess;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,14 +16,19 @@ public class ColumService {
     // between two others without renumbering the rest.
     static final long POSITION_STEP = 1000L;
 
+    static final String TYPE_REQUIRED = "Say whether the column is To do, In progress or Done";
+
     private final ColumRepo columRepo;
     private final BoardRepo boardRepo;
     private final WorkspaceAccess access;
+    private final ApplicationEventPublisher events;
 
-    public ColumService(ColumRepo columRepo, BoardRepo boardRepo, WorkspaceAccess access) {
+    public ColumService(ColumRepo columRepo, BoardRepo boardRepo, WorkspaceAccess access,
+                        ApplicationEventPublisher events) {
         this.columRepo = columRepo;
         this.boardRepo = boardRepo;
         this.access = access;
+        this.events = events;
     }
 
     // ── Create ───────────────────────────────────────────────────────────
@@ -34,6 +41,9 @@ public class ColumService {
         if (req.getBoardId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Board is required");
         }
+        if (req.getType() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, TYPE_REQUIRED);
+        }
         // Locking the board row (not the top column) serialises creates on the
         // same board, including the very first one, when there is no column to lock.
         // Card create does the same with its column before reading the next position.
@@ -44,6 +54,7 @@ public class ColumService {
         Colum colum = new Colum();
         colum.setName(name);
         colum.setBoard(board);
+        colum.setType(req.getType());
         colum.setPosition(req.getPosition() != null ? req.getPosition() : nextPosition(board));
 
         // Map the saved entity: the id only exists after save.
@@ -66,6 +77,22 @@ public class ColumService {
         return BoardMapper.toColumResponse(column);
     }
 
+    // ── Change type ──────────────────────────────────────────────────────
+    // Columns made before types existed have none; this is how they get one,
+    // and how a column is moved between To do, In progress and Done.
+    @Transactional
+    public ColumResponse updateType(Long id, UpdateColumnTypeReq req) {
+        if (req == null || req.getType() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, TYPE_REQUIRED);
+        }
+        Colum column = requireColumn(id);
+        access.requireBoardEditor(column.getBoard());
+        column.setType(req.getType());
+        ColumResponse response = BoardMapper.toColumResponse(columRepo.save(column));
+        events.publishEvent(new BoardChangedEvent(column.getBoard().getBoardId(), "column-type"));
+        return response;
+    }
+
     // ── Delete ───────────────────────────────────────────────────────────
     // Cascade plus orphan removal delete the column's cards with it.
     @Transactional
@@ -77,6 +104,7 @@ public class ColumService {
         response.setColumnId(column.getColumnId());
         response.setName(column.getName());
         response.setPosition(column.getPosition());
+        response.setType(column.getType());
 
         columRepo.delete(column);
         return response;

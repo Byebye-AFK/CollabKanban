@@ -1,6 +1,7 @@
 package com.collabKanban.Kanban.Boards;
 
 import com.collabKanban.Kanban.DTO.CreateColumReq;
+import com.collabKanban.Kanban.DTO.UpdateColumnTypeReq;
 import com.collabKanban.Kanban.Response.ColumResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -25,6 +26,11 @@ public class ColumController {
     @GetMapping("/{id}")
     public ResponseEntity<ColumResponse> getColum(@PathVariable Long id) {
         return ResponseEntity.ok(columService.getColum(id));
+    }
+
+    @PutMapping("/{id}/type")
+    public ResponseEntity<ColumResponse> updateType(@PathVariable Long id, @RequestBody UpdateColumnTypeReq req) {
+        return ResponseEntity.ok(columService.updateType(id, req));
     }
 
     @DeleteMapping("/{id}")

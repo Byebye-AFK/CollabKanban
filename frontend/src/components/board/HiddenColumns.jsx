@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
-import { StatusIcon, ChevronDown, EyeIcon } from '../shell/icons'
-import { columnStatus } from '../../api/boardStatus'
+import { StatusIcon, ChevronDown, EyeIcon, WarnIcon } from '../shell/icons'
+import { statusOf } from '../../api/boardStatus'
 
 /**
  * The "Hidden columns" panel at the right of the board, after Linear's.
@@ -18,7 +18,7 @@ function readDrop(e) {
   }
 }
 
-function HiddenRow({ column, onShow, onMoveCard }) {
+function HiddenRow({ column, onShow, onMoveCard, warning }) {
   const [isOver, setOver] = useState(false)
   const count = column.cards?.length ?? 0
 
@@ -35,8 +35,13 @@ function HiddenRow({ column, onShow, onMoveCard }) {
         if (data) onMoveCard?.(data.cardId, data.sourceColumnId, column.columnId, count)
       }}
     >
-      <StatusIcon status={columnStatus(column.name)} />
+      <StatusIcon status={statusOf(column)} />
       <span className="brd-hidden-name">{column.name}</span>
+      {warning && (
+        <span className="brd-col-warn" role="img" aria-label={warning} title={warning}>
+          <WarnIcon size={13} />
+        </span>
+      )}
       <span className="brd-hidden-count">{count}</span>
       <button
         className="ui-iconbtn is-sm brd-hidden-show"
@@ -50,7 +55,7 @@ function HiddenRow({ column, onShow, onMoveCard }) {
   )
 }
 
-export default function HiddenColumns({ columns = [], onShow, onMoveCard }) {
+export default function HiddenColumns({ columns = [], onShow, onMoveCard, warningFor }) {
   const [isOpen, setOpen] = useState(true)
   if (columns.length === 0) return null
 
@@ -68,7 +73,13 @@ export default function HiddenColumns({ columns = [], onShow, onMoveCard }) {
         {isOpen && (
           <ul className="brd-hidden-list">
             {columns.map(col => (
-              <HiddenRow key={col.columnId} column={col} onShow={onShow} onMoveCard={onMoveCard} />
+              <HiddenRow
+                key={col.columnId}
+                column={col}
+                onShow={onShow}
+                onMoveCard={onMoveCard}
+                warning={warningFor?.(col) ?? null}
+              />
             ))}
           </ul>
         )}

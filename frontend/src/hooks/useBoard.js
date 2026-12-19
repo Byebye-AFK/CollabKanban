@@ -6,6 +6,8 @@ import {
   moveCard as apiMoveCard,
   deleteCard as apiDeleteCard,
   deleteColumn as apiDeleteColumn,
+  setColumnType as apiSetColumnType,
+  setKanbanMode as apiSetKanbanMode,
 } from '../api/boardApi'
 import {
   subscribeToBoard,
@@ -85,13 +87,14 @@ export function useBoard() {
   }, [])
 
   // ── Add Column ────────────────────────────────────────────
-  const addColumn = useCallback(async (boardId, name) => {
+  const addColumn = useCallback(async (boardId, name, type) => {
     // Optimistic: add a placeholder column immediately
     const tempId = `temp-col-${Date.now()}`
     const maxPos = board?.columns?.reduce((m, c) => Math.max(m, c.position), 0) ?? 0
     const placeholder = {
       columnId: tempId,
       name,
+      type,
       position: maxPos + 1000,
       cards: [],
       _isOptimistic: true,
@@ -103,7 +106,7 @@ export function useBoard() {
     }))
 
     try {
-      const created = await createColumn({ boardId, name, position: placeholder.position })
+      const created = await createColumn({ boardId, name, type, position: placeholder.position })
       // Replace placeholder with real column from server
       setBoard(prev => ({
         ...prev,
@@ -369,6 +372,33 @@ try {
 
 }, [board])
 
+  // ── Column type ───────────────────────────────────────────
+  const changeColumnType = useCallback(async (columnId, type) => {
+    const snapshot = board
+    setBoard(prev => ({
+      ...prev,
+      columns: prev.columns.map(col => col.columnId === columnId ? { ...col, type } : col),
+    }))
+    try {
+      await apiSetColumnType(columnId, type)
+    } catch (err) {
+      setBoard(snapshot)
+      throw err
+    }
+  }, [board])
+
+  // ── Kanban mode ───────────────────────────────────────────
+  const setKanbanMode = useCallback(async (enabled) => {
+    const snapshot = board
+    setBoard(prev => ({ ...prev, kanbanMode: enabled }))
+    try {
+      await apiSetKanbanMode(board.boardId, enabled)
+    } catch (err) {
+      setBoard(snapshot)
+      throw err
+    }
+  }, [board])
+
 return {
   board,
   loading,
@@ -382,5 +412,7 @@ return {
   moveCard,
   deleteCard,
   deleteColumn,
+  changeColumnType,
+  setKanbanMode,
 }
 }

@@ -134,6 +134,7 @@ class WorkspaceDeletionTest {
                     assertTrue(go.await(10, TimeUnit.SECONDS));
                     CreateColumReq req = new CreateColumReq();
                     req.setName("Column " + n);
+                    req.setType(com.collabKanban.Kanban.Boards.ColumnType.TODO);
                     req.setBoardId(fixture.boardId());
                     return columService.createColum(req);
                 }));

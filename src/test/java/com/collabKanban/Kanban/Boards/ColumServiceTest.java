@@ -1,6 +1,7 @@
 package com.collabKanban.Kanban.Boards;
 
 import com.collabKanban.Kanban.DTO.CreateColumReq;
+import com.collabKanban.Kanban.DTO.UpdateColumnTypeReq;
 import com.collabKanban.Kanban.Response.CardResponse;
 import com.collabKanban.Kanban.Response.ColumResponse;
 import com.collabKanban.Kanban.WorkSpace.WorkspaceAccess;
@@ -11,6 +12,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -28,18 +30,24 @@ class ColumServiceTest {
     @Mock ColumRepo columRepo;
     @Mock BoardRepo boardRepo;
     @Mock WorkspaceAccess access;
+    @Mock ApplicationEventPublisher events;
 
     ColumService service;
     Board board;
 
     @BeforeEach
     void setUp() {
-        service = new ColumService(columRepo, boardRepo, access);
+        service = new ColumService(columRepo, boardRepo, access, events);
         board = board(1L, workspace(5L));
     }
 
     private static CreateColumReq columReq(String name, Long boardId, Long position) {
+        return columReq(name, boardId, position, ColumnType.TODO);
+    }
+
+    private static CreateColumReq columReq(String name, Long boardId, Long position, ColumnType type) {
         CreateColumReq req = new CreateColumReq();
+        req.setType(type);
         req.setName(name);
         req.setBoardId(boardId);
         req.setPosition(position);
@@ -179,5 +187,51 @@ class ColumServiceTest {
 
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
         verify(columRepo, never()).delete(any());
+    }
+
+    @Test
+    void createColumStoresTheChosenType() {
+        when(boardRepo.lockBoard(1L)).thenReturn(Optional.of(board));
+        saveAssignsId(80L);
+
+        ColumResponse response = service.createColum(columReq("Doing", 1L, 1000L, ColumnType.IN_PROGRESS));
+
+        assertEquals(ColumnType.IN_PROGRESS, response.getType());
+        assertEquals(ColumnType.IN_PROGRESS, savedColumn().getType());
+    }
+
+    @Test
+    void createColumRequiresAType() {
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.createColum(columReq("Doing", 1L, null, null)));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertEquals(ColumService.TYPE_REQUIRED, ex.getReason());
+        verifyNoInteractions(boardRepo, columRepo);
+    }
+
+    @Test
+    void updateTypeRequiresEditorSavesAndBroadcasts() {
+        Colum column = column(10L, 1000L, board);
+        when(columRepo.findById(10L)).thenReturn(Optional.of(column));
+        when(columRepo.save(column)).thenReturn(column);
+        UpdateColumnTypeReq req = new UpdateColumnTypeReq();
+        req.setType(ColumnType.DONE);
+
+        ColumResponse response = service.updateType(10L, req);
+
+        verify(access).requireBoardEditor(board);
+        assertEquals(ColumnType.DONE, column.getType());
+        assertEquals(ColumnType.DONE, response.getType());
+        verify(events).publishEvent(new BoardChangedEvent(1L, "column-type"));
+    }
+
+    @Test
+    void updateTypeRejectsMissingType() {
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.updateType(10L, new UpdateColumnTypeReq()));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verifyNoInteractions(columRepo, events);
     }
 }

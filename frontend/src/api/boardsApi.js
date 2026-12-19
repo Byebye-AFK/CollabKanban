@@ -8,10 +8,11 @@
 // derivation are here.
 
 import { filterBy, sortBy } from './library'
-import { STATUS, columnStatus } from './boardStatus'
+import { STATUS, statusOf } from './boardStatus'
 
 /**
- * A column counts as "finished" when its name reads as done — the same
+ * A column counts as "finished" when its type is Done (or, for an
+ * older untyped column, when its name reads as done) — the same
  * reading the board's status icons use (see ./boardStatus).
  *
  * Column names belong to whoever made the board and are never written
@@ -19,7 +20,7 @@ import { STATUS, columnStatus } from './boardStatus'
  * which the UI renders as outstanding work rather than as an error.
  */
 function isDoneColumn(column) {
-  return columnStatus(column?.name) === STATUS.DONE
+  return statusOf(column) === STATUS.DONE
 }
 
 function countCards(column) {

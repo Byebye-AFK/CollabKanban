@@ -1,6 +1,7 @@
 package com.collabKanban.Kanban.Boards;
 
 import com.collabKanban.Kanban.DTO.CreateBoardReq;
+import com.collabKanban.Kanban.DTO.KanbanModeReq;
 import com.collabKanban.Kanban.Response.BoardResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -24,6 +25,11 @@ public class BoardController {
     @GetMapping("/{id}")
     public ResponseEntity<BoardResponse> getBoards(@PathVariable Long id) {
         return ResponseEntity.ok(boardService.findBoards(id));
+    }
+
+    @PutMapping("/{id}/kanban-mode")
+    public ResponseEntity<BoardResponse> setKanbanMode(@PathVariable Long id, @RequestBody KanbanModeReq req) {
+        return ResponseEntity.ok(boardService.setKanbanMode(id, req));
     }
 
     @DeleteMapping("/{id}")

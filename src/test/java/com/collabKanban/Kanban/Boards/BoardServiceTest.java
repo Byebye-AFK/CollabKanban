@@ -1,6 +1,8 @@
 package com.collabKanban.Kanban.Boards;
 
 import com.collabKanban.Kanban.DTO.CreateBoardReq;
+import com.collabKanban.Kanban.DTO.KanbanModeReq;
+import com.collabKanban.Kanban.Team.TeamMembers;
 import com.collabKanban.Kanban.Response.BoardResponse;
 import com.collabKanban.Kanban.Response.CardResponse;
 import com.collabKanban.Kanban.Response.ColumResponse;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -33,12 +36,13 @@ class BoardServiceTest {
     @Mock BoardRepo boardRepo;
     @Mock TeamRepo teamRepo;
     @Mock WorkspaceAccess access;
+    @Mock ApplicationEventPublisher events;
 
     BoardService service;
 
     @BeforeEach
     void setUp() {
-        service = new BoardService(workspaceRepo, boardRepo, teamRepo, access);
+        service = new BoardService(workspaceRepo, boardRepo, teamRepo, access, events);
     }
 
     private static CreateBoardReq boardReq(String name, Long workspaceId, Long teamId) {
@@ -250,5 +254,84 @@ class BoardServiceTest {
         verify(boardRepo).delete(board);
         assertNull(response.getTeamId());
         assertTrue(workspace.getBoards().isEmpty());
+    }
+
+    private static Team teamOf(int size, Workspace workspace) {
+        Team team = team(8L, workspace);
+        for (int i = 0; i < size; i++) {
+            TeamMembers member = new TeamMembers();
+            member.setTeams(team);
+            team.getTeamMembers().add(member);
+        }
+        return team;
+    }
+
+    @Test
+    void toResponseCarriesKanbanLimitsFromTeamSize() {
+        Workspace workspace = workspace(5L);
+        Board board = board(1L, workspace);
+        board.setTeam(teamOf(4, workspace));
+        board.setKanbanMode(true);
+
+        BoardResponse response = service.toResponse(board);
+
+        assertTrue(response.isKanbanMode());
+        assertEquals(4, response.getTeamSize());
+        assertEquals(4, response.getTodoLimit());
+        assertEquals(2, response.getInProgressLimit());
+    }
+
+    @Test
+    void kanbanModeIsOffWhenNeverSetAndOddTeamsRoundHalfUp() {
+        Workspace workspace = workspace(5L);
+        Board board = board(1L, workspace);
+        board.setTeam(teamOf(3, workspace));
+
+        BoardResponse response = service.toResponse(board);
+
+        assertFalse(response.isKanbanMode());
+        assertEquals(3, response.getTodoLimit());
+        assertEquals(2, response.getInProgressLimit());
+        assertEquals(1, KanbanRules.inProgressLimit(1));
+        assertEquals(0, KanbanRules.inProgressLimit(0));
+    }
+
+    @Test
+    void setKanbanModeRequiresEditorSavesAndBroadcasts() {
+        Board board = board(1L, workspace(5L));
+        when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
+        when(boardRepo.save(board)).thenReturn(board);
+        KanbanModeReq req = new KanbanModeReq();
+        req.setEnabled(true);
+
+        BoardResponse response = service.setKanbanMode(1L, req);
+
+        verify(access).requireBoardEditor(board);
+        assertTrue(board.isKanbanModeOn());
+        assertTrue(response.isKanbanMode());
+        verify(events).publishEvent(new BoardChangedEvent(1L, "kanban-mode"));
+    }
+
+    @Test
+    void setKanbanModeRejectsMissingFlag() {
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.setKanbanMode(1L, new KanbanModeReq()));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verifyNoInteractions(boardRepo, access);
+    }
+
+    @Test
+    void setKanbanModePropagatesEditorDenial() {
+        Board board = board(1L, workspace(5L));
+        when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(access).requireBoardEditor(board);
+        KanbanModeReq req = new KanbanModeReq();
+        req.setEnabled(true);
+
+        assertThrows(ResponseStatusException.class, () -> service.setKanbanMode(1L, req));
+
+        verify(boardRepo, never()).save(any());
+        verifyNoInteractions(events);
     }
 }

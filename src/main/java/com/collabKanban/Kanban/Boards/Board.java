@@ -36,5 +36,12 @@ public class Board {
     @JoinColumn(name="teamId")   // nullable: a board does not have to belong to a team
     private Team team;
 
+    // Boxed so the column can be added to an existing table; null reads as off.
+    private Boolean kanbanMode;
+
+    public boolean isKanbanModeOn() {
+        return Boolean.TRUE.equals(kanbanMode);
+    }
+
 
 }
