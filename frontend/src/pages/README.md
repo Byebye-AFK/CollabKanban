@@ -3,8 +3,8 @@
 ## Overview
 
 Top-level page components that `App` renders one at a time (there is no
-router). Every signed-in page renders inside `AppShell` (sidebar + main
-panel) with a `PageHeader`; the signed-out `LandingPage` does not. Pages
+router). Every signed-in page renders inside `AppShell` (main
+panel + slide-over sidebar drawer, whose open state `AppShell` owns) with a `PageHeader`; the signed-out `LandingPage` does not. Pages
 stay thin: data comes from `src/api/*` and `src/hooks/*`, and the arranging
 (flatten, filter, sort, partition) is delegated to pure functions there.
 

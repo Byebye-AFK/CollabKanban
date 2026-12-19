@@ -45,7 +45,6 @@ export default function BoardLibraryPage({
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [query, setQuery] = useState('')
-  const [collapsed, setCollapsed] = useState(false)
   const [view, setView] = useState('grouped')
   const [sort, setSort] = useState('name')
   // Seeded from storage, then kept here so a star redraws the row it was
@@ -112,7 +111,6 @@ export default function BoardLibraryPage({
   return (
     <AppShell
       active={railId}
-      collapsed={collapsed}
       user={user}
       workspaces={data?.workspaces}
       onNavigate={navigate}
@@ -121,8 +119,6 @@ export default function BoardLibraryPage({
     >
       <PageHeader
         crumbs={[title]}
-        collapsed={collapsed}
-        onToggleCollapse={() => setCollapsed(c => !c)}
       >
         <GooeyInput
           value={query}

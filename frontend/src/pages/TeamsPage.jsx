@@ -46,7 +46,6 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [query, setQuery] = useState('')
-  const [collapsed, setCollapsed] = useState(false)
   const [view, setView] = useState('grouped')
   const [sort, setSort] = useState('name')
   const [addingTo, setAddingTo] = useState(null)
@@ -108,7 +107,6 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
   return (
     <AppShell
       active="teams"
-      collapsed={collapsed}
       user={user}
       workspaces={data?.workspaces}
       onNavigate={navigate}
@@ -117,8 +115,6 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
     >
       <PageHeader
         crumbs={['Teams']}
-        collapsed={collapsed}
-        onToggleCollapse={() => setCollapsed(c => !c)}
       >
         <GooeyInput
           value={query}

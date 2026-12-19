@@ -45,6 +45,11 @@ The hooks stay thin. REST, socket, and derivation logic lives in
 - `useRailNavigate(self, onNavigate)` [useRailNavigate.js:useRailNavigate]
   returns `{ navigate, toast }`. It is used by the library pages (Boards and
   Teams).
+- `useSwipe({ isOpen, onOpen, onClose })` [useSwipe.js:useSwipe] listens for
+  touch swipes on `document` and calls `onOpen` / `onClose`. The decision is
+  the pure `classifySwipe({ dx, dy, dt, startX, isOpen })`, which returns
+  `'open'`, `'close'` or `null` [useSwipe.js:classifySwipe]. Thresholds are
+  exported: `EDGE_ZONE_PX`, `MIN_SWIPE_PX`, `MAX_SWIPE_MS`.
 - `useScrollSpy(containerRef, sections, enabled = true)`
   [useScrollSpy.js:useScrollSpy] returns the active section id, or `null`.
   This is the module's only **default** export. All the other hooks are named

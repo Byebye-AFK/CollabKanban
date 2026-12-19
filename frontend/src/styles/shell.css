@@ -2,9 +2,10 @@
    App shell — sidebar, the inset main panel, and the bars along
    the top of it (header, tabs, toolbar).
 
-   The sidebar sits directly on the app ground; the page sits on a
-   slightly lighter panel inset by 8px with a hairline border, which
-   is the whole of the layout's depth.
+   The page sits on a slightly lighter panel inset from the app ground
+   with a hairline border. The sidebar is a drawer that slides over the
+   page when opened and is otherwise off-screen, so the page always has
+   the full width; an arrow tab on the left edge opens and closes it.
    ═════════════════════════════════════════════════════════════ */
 
 .app {
@@ -14,20 +15,69 @@
   overflow: hidden;
 }
 
-/* ── Sidebar ────────────────────────────────────────────────── */
+/* ── Sidebar drawer ─────────────────────────────────────────── */
+/* Never wider than most of a phone screen, so a strip of page and the
+   backdrop stay visible to tap or swipe it away. */
+.app {
+  --drawer-w: min(var(--sidebar-w), 85vw);
+  --toggle-w: 18px;
+}
+
 .app-sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 50;
   display: flex;
   flex-direction: column;
-  width: var(--sidebar-w);
-  flex-shrink: 0;
+  width: var(--drawer-w);
   padding: 8px 8px 8px 10px;
-  transition: margin-left var(--dur-3) var(--ease-out), opacity var(--dur-2);
+  border-right: 1px solid var(--line);
+  background: var(--bg-app);
+  box-shadow: var(--shadow-pop);
+  transform: translateX(0);
+  transition: transform var(--dur-3) var(--ease-out), visibility 0s;
 }
+/* Hidden after the slide finishes, which also keeps it out of the tab
+   order where `inert` is not supported. */
 .app-sidebar.is-collapsed {
-  margin-left: calc(-1 * var(--sidebar-w));
-  opacity: 0;
-  pointer-events: none;
+  transform: translateX(-100%);
+  box-shadow: none;
+  visibility: hidden;
+  transition: transform var(--dur-3) var(--ease-out), visibility 0s var(--dur-3);
 }
+
+.app-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(15, 15, 20, 0.18);
+  animation: ui-fade-in var(--dur-2) var(--ease-out);
+}
+
+/* The arrow tab: on the screen's left edge when closed, on the
+   drawer's right edge when open. */
+.app-sidebar-toggle {
+  position: fixed;
+  top: 50%;
+  left: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  width: var(--toggle-w);
+  height: 48px;
+  margin-top: -24px;
+  border: 1px solid var(--line);
+  border-left: 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--bg-surface);
+  color: var(--text-3);
+  box-shadow: var(--shadow-card);
+  transition: transform var(--dur-3) var(--ease-out), background var(--dur-1), color var(--dur-1);
+}
+.app-sidebar-toggle:hover { background: var(--bg-hover); color: var(--text-1); }
+.app-sidebar-toggle svg { transition: transform var(--dur-2) var(--ease-out); }
+.app-sidebar-toggle.is-open { transform: translateX(var(--drawer-w)); }
+.app-sidebar-toggle.is-open svg { transform: rotate(180deg); }
 
 .app-brand {
   display: flex;
@@ -196,15 +246,14 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  margin: 8px 8px 8px 0;
+  /* The left margin leaves room for the arrow tab. */
+  margin: 8px 8px 8px calc(var(--toggle-w) + 6px);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--bg-panel);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
   overflow: hidden;
-  transition: margin var(--dur-3) var(--ease-out);
 }
-.app-sidebar.is-collapsed + .app-main { margin-left: 8px; }
 
 /* ── Header ─────────────────────────────────────────────────── */
 .app-header {
@@ -375,7 +424,5 @@ button.app-crumb:hover { background: var(--bg-hover); color: var(--text-1); }
 .app-panel-actions .ui-menu { top: calc(100% + 4px); right: 0; }
 
 @media (max-width: 760px) {
-  .app-sidebar { position: absolute; z-index: 50; inset: 0 auto 0 0; background: var(--bg-app); box-shadow: var(--shadow-pop); }
-  .app-main { margin-left: 8px; }
   .app-content { padding: 20px 16px 48px; }
 }

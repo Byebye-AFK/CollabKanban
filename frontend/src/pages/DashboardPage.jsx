@@ -64,7 +64,6 @@ export default function DashboardPage({
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
-  const [collapsed, setCollapsed] = useState(false)
   const [copied, setCopied] = useState(false)
   const [toast, setToast] = useState(null)
   const [openWs, setOpenWs] = useState(null)
@@ -263,7 +262,6 @@ export default function DashboardPage({
   return (
     <AppShell
       active={nav}
-      collapsed={collapsed}
       user={user}
       workspaces={workspaces}
       onNavigate={navigate}
@@ -272,8 +270,6 @@ export default function DashboardPage({
     >
       <PageHeader
         crumbs={['Dashboard', SECTION_LABEL[nav] || 'Overview']}
-        collapsed={collapsed}
-        onToggleCollapse={() => setCollapsed(c => !c)}
       >
         <GooeyInput
           value={query}
