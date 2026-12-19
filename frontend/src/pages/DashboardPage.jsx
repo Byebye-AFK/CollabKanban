@@ -9,8 +9,9 @@ import Modal from '../components/ui/Modal'
 import StatCards from '../components/dashboard/StatCards'
 import GraphView from '../components/dashboard/GraphView'
 import WorkspaceList from '../components/dashboard/WorkspaceList'
+import CreateWorkspaceModal from '../components/dashboard/CreateWorkspaceModal'
 import useScrollSpy from '../hooks/useScrollSpy'
-import { getDashboard, relativeTime, deleteWorkspace, canDeleteWorkspace, forgetWorkspace, forgetVisit, workspaceStats } from '../api/dashboardApi'
+import { getDashboard, createWorkspace, relativeTime, deleteWorkspace, canDeleteWorkspace, forgetWorkspace, forgetVisit, workspaceStats } from '../api/dashboardApi'
 import { boardProgress } from '../api/boardsApi'
 import './DashboardPage.css'
 
@@ -68,6 +69,8 @@ export default function DashboardPage({
   const [toast, setToast] = useState(null)
   const [openWs, setOpenWs] = useState(null)
   const [deletingWorkspace, setDeletingWorkspace] = useState(false)
+  const [creatingWorkspace, setCreatingWorkspace] = useState(false)
+  const [loadError, setLoadError] = useState(null)
 
   const statsRef = useRef(null)
   const graphRef = useRef(null)
@@ -85,13 +88,22 @@ export default function DashboardPage({
   // On a fresh login the whole page decrypts, not just the greeting.
   useDecryptTree(scrollRef, shouldAnimateGreeting && !loading && !!data)
 
-  useEffect(() => {
-    let alive = true
-    getDashboard()
-      .then(d => { if (alive) { setData(d); setLoading(false) } })
-      .catch(() => { if (alive) setLoading(false) })
-    return () => { alive = false }
+  const aliveRef = useRef(true)
+  const load = useCallback(() => {
+    setLoading(true)
+    setLoadError(null)
+    return getDashboard()
+      .then(d => { if (aliveRef.current) { setData(d); setLoading(false) } })
+      .catch(err => {
+        if (aliveRef.current) { setLoadError(err?.message || null); setLoading(false) }
+      })
   }, [])
+
+  useEffect(() => {
+    aliveRef.current = true
+    load()
+    return () => { aliveRef.current = false }
+  }, [load])
 
   useEffect(() => {
     if (!toast) return
@@ -186,6 +198,15 @@ export default function DashboardPage({
     }
   }
 
+  const handleCreateWorkspace = async (name) => {
+    const created = await createWorkspace(name)
+    setData(prev => {
+      const workspaces = [...(prev?.workspaces ?? []), created]
+      return { ...prev, workspaces, stats: workspaceStats(workspaces) }
+    })
+    setToast(`Created ${created.name}`)
+  }
+
   const workspaces = data?.workspaces ?? []
 
   const filtered = useMemo(() => {
@@ -215,6 +236,8 @@ export default function DashboardPage({
         <div className="ui-state">
           <span className="ui-state-icon is-warn"><WarnIcon size={18} /></span>
           <span className="ui-state-title">Couldn't load your dashboard.</span>
+          {loadError && <span className="ui-state-desc">{loadError}</span>}
+          <button className="ui-btn" onClick={load}>Try again</button>
         </div>
       )
     }
@@ -227,12 +250,6 @@ export default function DashboardPage({
             </h1>
             <p className="app-subtitle">Here's where your workspaces stand.</p>
           </header>
-
-          {!data.live && (
-            <div className="ui-banner">
-              Showing sample data — couldn't reach <code>GET /workspace/mine</code>.
-            </div>
-          )}
 
           <div ref={statsRef}>
             <StatCards
@@ -251,7 +268,7 @@ export default function DashboardPage({
             <WorkspaceList
               workspaces={filtered}
               onOpenWorkspace={openWorkspace}
-              onCreateWorkspace={() => setToast('Workspace creation lands with POST /workspace/create')}
+              onCreateWorkspace={() => setCreatingWorkspace(true)}
             />
           </div>
         </div>
@@ -300,7 +317,7 @@ export default function DashboardPage({
           title={openWs.name}
           kicker={`${openWs.teams.length} teams · ${openWs.members.length} members · you are ${openWs.role.toLowerCase()}`}
           onClose={closeWorkspace}
-          footer={data?.live && canDeleteWorkspace(openWs.role) ? (
+          footer={canDeleteWorkspace(openWs.role) ? (
             <>
               <span className="ui-hint">Deletes every board, team and member.</span>
               <button
@@ -335,6 +352,13 @@ export default function DashboardPage({
             })}
           </div>
         </Modal>
+      )}
+
+      {creatingWorkspace && (
+        <CreateWorkspaceModal
+          onSubmit={handleCreateWorkspace}
+          onClose={() => setCreatingWorkspace(false)}
+        />
       )}
 
       {toast && <div className="ui-toast" role="status">{toast}</div>}

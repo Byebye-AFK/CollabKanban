@@ -85,7 +85,7 @@ export default function WorkspaceList({ workspaces, onOpenWorkspace, onCreateWor
           </thead>
           <tbody>
             {rows.length === 0 && (
-              <tr><td className="ui-empty" colSpan={5}>You aren't in any workspace yet.</td></tr>
+              <tr><td className="ui-empty" colSpan={5}>You aren't in any workspace yet. Use New workspace to create one.</td></tr>
             )}
             {rows.map((ws) => {
               const shown = ws.members.slice(0, MAX_SHOWN)

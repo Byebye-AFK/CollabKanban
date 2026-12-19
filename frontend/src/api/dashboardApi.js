@@ -4,9 +4,10 @@
 // from what the components read, so normalizeWorkspace() below maps it
 // once at the boundary.
 //
-// When the call fails — server down, no token, empty result — we fall
-// back to a local demo snapshot and flag `live: false`, so the UI stays
-// explorable and says plainly that it is showing sample data.
+// When the call fails (server down, no token) getDashboard() rejects and
+// each page shows its own error state. An empty list is a real answer:
+// someone who belongs to no workspace yet sees empty states and can
+// create one.
 
 import { boardProgress } from './boardsApi'
 import { parseApiError } from './apiError'
@@ -14,7 +15,7 @@ import { API_BASE_URL } from './config'
 
 const BASE_URL = API_BASE_URL
 
-async function request(path, { method = 'GET' } = {}) {
+async function request(path, { method = 'GET', body } = {}) {
   const token = localStorage.getItem('jwt_token')
   const res = await fetch(`${BASE_URL}${path}`, {
     method,
@@ -22,6 +23,7 @@ async function request(path, { method = 'GET' } = {}) {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   })
   if (!res.ok) throw await parseApiError(res)
   if (res.status === 204) return null
@@ -82,74 +84,11 @@ export function relativeTime(ts) {
   return days === 1 ? 'yesterday' : `${days}d ago`
 }
 
-// ── Demo snapshot ────────────────────────────────────────────
-function demoWorkspaces() {
-  return [
-    {
-      workspaceId: 1,
-      name: 'Product Core',
-      role: 'OWNER',
-      members: ['Sara Nolan', 'Dan Kite', 'Aria Patel', 'Miles Fox'],
-      teams: [
-        { id: 't1', name: 'Design', memberCount: 4 },
-        { id: 't2', name: 'Frontend', memberCount: 6 },
-        { id: 't3', name: 'Backend', memberCount: 5 },
-        { id: 't4', name: 'QA', memberCount: 3 },
-      ],
-      boards: [
-        { boardId: 1, name: 'Sprint 24', cards: 34, done: 24 },
-        { boardId: 2, name: 'Roadmap', cards: 18, done: 11 },
-        { boardId: 3, name: 'Bugs', cards: 27, done: 20 },
-      ],
-    },
-    {
-      workspaceId: 2,
-      name: 'Growth Lab',
-      role: 'ADMIN',
-      members: ['Aria Patel', 'Leo Brand', 'Sara Nolan'],
-      teams: [
-        { id: 't5', name: 'Content', memberCount: 3 },
-        { id: 't6', name: 'Paid Ads', memberCount: 2 },
-        { id: 't7', name: 'Analytics', memberCount: 4 },
-      ],
-      boards: [
-        { boardId: 4, name: 'Q3 Campaigns', cards: 22, done: 9 },
-        { boardId: 5, name: 'Experiments', cards: 14, done: 7 },
-      ],
-    },
-    {
-      workspaceId: 3,
-      name: 'Platform Ops',
-      role: 'MEMBER',
-      members: ['Miles Fox', 'Dan Kite'],
-      teams: [
-        { id: 't8', name: 'Infra', memberCount: 4 },
-        { id: 't9', name: 'On-call', memberCount: 5 },
-      ],
-      boards: [
-        { boardId: 6, name: 'Incidents', cards: 12, done: 11 },
-        { boardId: 7, name: 'Migrations', cards: 9, done: 8 },
-      ],
-    },
-    {
-      workspaceId: 4,
-      name: 'Design System',
-      role: 'MEMBER',
-      members: ['Sara Nolan', 'Aria Patel', 'Nina Cole'],
-      teams: [
-        { id: 't10', name: 'Tokens', memberCount: 2 },
-        { id: 't11', name: 'Components', memberCount: 4 },
-      ],
-      boards: [{ boardId: 8, name: 'v2 Rollout', cards: 16, done: 6 }],
-    },
-  ]
-}
-
 function summarise(workspaces, recent) {
   const teamCount = workspaces.reduce((n, w) => n + w.teams.length, 0)
   const boardCount = workspaces.reduce((n, w) => n + w.boards.length, 0)
-  // Derived rather than read off the board: live boards carry columns,
-  // demo boards carry counters, and a board may report neither. Reading
+  // Derived rather than read off the board: boards carry columns, older
+  // payloads may carry counters, and a board may report neither. Reading
   // `b.cards - b.done` directly turned the whole tile into NaN the
   // moment one board lacked them.
   const openCards = workspaces.reduce(
@@ -185,8 +124,7 @@ function memberName(member) {
 }
 
 /**
- * A member with the id the team endpoints need. A bare string (the demo
- * snapshot) has no id, so it gets null and can never be submitted.
+ * A member with the id the team endpoints need. A bare string has no id, so it gets null and can never be submitted.
  */
 function toPerson(member) {
   if (typeof member === 'string') return { userId: null, name: member, email: null }
@@ -208,8 +146,7 @@ function normalizeTeam(team, index) {
 
 /**
  * Boards keep whatever card information the payload carried: `columns`
- * from the live API, or the explicit `cards`/`done` counters the demo
- * snapshot supplies. boardsApi derives progress from whichever is there.
+ * from the API, or explicit `cards`/`done` counters if a payload has them. boardsApi derives progress from whichever is there.
  */
 function normalizeBoard(board) {
   return {
@@ -289,22 +226,28 @@ export function workspaceStats(workspaces) {
 }
 
 /**
- * Loads everything the dashboard renders.
- * @returns {Promise<{workspaces: Array, stats: Object, live: boolean}>}
+ * Loads everything the dashboard renders. Rejects when the server cannot
+ * be reached or refuses; resolves with an empty list for someone who is
+ * in no workspace yet.
+ * @returns {Promise<{workspaces: Array, stats: Object}>}
  */
 export async function getDashboard() {
-  let workspaces
-  let live = true
-  try {
-    const payload = await request('/workspace/mine')
-    if (!Array.isArray(payload) || payload.length === 0) throw new Error('empty')
-    workspaces = payload.map(normalizeWorkspace)
-  } catch (err) {
-    console.log(`Dashboard Failing Status Code - ${err.status} , "message" - ${err.message} `)
-    workspaces = demoWorkspaces().map(normalizeWorkspace)
-    live = false
-  }
+  const payload = await request('/workspace/mine')
+  const workspaces = (Array.isArray(payload) ? payload : []).map(normalizeWorkspace)
   lastWorkspaces = workspaces
-  const recent = getRecent()
-  return { workspaces, stats: summarise(workspaces, recent), live }
+  return { workspaces, stats: summarise(workspaces, getRecent()) }
+}
+
+/**
+ * POST /workspace/create
+ * Creates a workspace with the caller as its OWNER, adds it to the cached
+ * load (so the sidebar shows it straight away) and returns it normalised.
+ * @param {string} name
+ */
+export async function createWorkspace(name) {
+  const trimmed = (name || '').trim()
+  if (!trimmed) throw new Error('Give the workspace a name.')
+  const created = normalizeWorkspace(await request('/workspace/create', { method: 'POST', body: { name: trimmed } }))
+  lastWorkspaces = [...lastWorkspaces.filter(ws => ws.workspaceId !== created.workspaceId), created]
+  return created
 }

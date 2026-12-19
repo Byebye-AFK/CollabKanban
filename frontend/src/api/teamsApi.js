@@ -138,7 +138,7 @@ export async function addTeamMembers(teamId, userIds = []) {
 /**
  * The team a board belongs to, in the same shape `flattenTeams` yields
  * so the add-members dialog works on it unchanged. Ids are compared as
- * strings: a board sends a number, the demo snapshot uses strings.
+ * strings: a board sends a number, other payloads may send strings.
  *
  * @returns {object|null} null when the board has no team, or the team
  *   is not in this workspace

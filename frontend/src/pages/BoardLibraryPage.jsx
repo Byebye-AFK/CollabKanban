@@ -150,11 +150,6 @@ export default function BoardLibraryPage({
           />
 
           <div className="app-scroll">
-            {data && !data.live && (
-              <div className="ui-banner lib-banner">
-                Showing sample data — couldn't reach <code>GET /workspace/mine</code>.
-              </div>
-            )}
 
             {loading && <LibraryGridSkeleton />}
 
@@ -183,7 +178,7 @@ export default function BoardLibraryPage({
                     onOpen={openBoard}
                     isStarred={starredIds.includes(board.boardId)}
                     onToggleStar={b => setStarredIds(toggleStar(b.boardId))}
-                    onDelete={data?.live && canDeleteBoard(board.role) ? handleDeleteBoard : undefined}
+                    onDelete={canDeleteBoard(board.role) ? handleDeleteBoard : undefined}
                   />
                 )}
               />

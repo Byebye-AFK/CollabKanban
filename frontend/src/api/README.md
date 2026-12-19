@@ -185,10 +185,11 @@ are the ones actually requested.
   non-blank trimmed name, a `workspaceId` and a `teamId`. `createTeam`
   requires a non-blank trimmed name and a `workspaceId`. Each throws before any
   request is made. [boardApi.js:createBoard, teamsApi.js:createTeam]
-- **Demo fallback.** `getDashboard()` switches to `demoWorkspaces()` with
-  `live: false` on any failure, including a non-array or empty payload. The UI
-  must say that it is showing sample data. [dashboardApi.js:getDashboard,
-  demoWorkspaces]
+- **No demo fallback.** `getDashboard()` rejects when the request fails, and
+  each page shows its own error state. An empty list resolves as an empty
+  dashboard. `createWorkspace(name)` refuses a blank name before any request,
+  then posts `POST /workspace/create` and adds the result to the cache.
+  [dashboardApi.js:getDashboard, createWorkspace]
 - **One normalized shape.** Workspaces go through `normalizeWorkspace` once,
   at the boundary. It accepts `workspaceId` or `workSpaceId`, and teams shaped
   as `{teamName, count}` or `{name, memberCount}`. Any unexpected field becomes
@@ -213,12 +214,12 @@ are the ones actually requested.
 - **Card keys.** A non-integer (optimistic) card id renders as `PREFIX-…`. An
   unknown view id shows every column.
   [boardStatus.js:cardKey, filterColumnsByView]
-- **Progress.** `boardProgress` uses `columns` first, then the demo counters
+- **Progress.** `boardProgress` uses `columns` first, then explicit counters
   `cards`/`done`, and otherwise returns `known: false`. It never produces
   `NaN`. [boardsApi.js:boardProgress, dashboardApi.js:summarise]
 - **Team management.** The UI offers team management only to `OWNER` or
   `ADMIN`. `availableMembers` leaves out people with `userId == null`, such as
-  the demo snapshot's members. Team ids are compared as strings.
+  members given only as names. Team ids are compared as strings.
   [teamsApi.js:canManageTeam, availableMembers, teamForBoard]
 - **Socket is receive-only.** Writes always go over REST. A subscription is
   re-attached after every reconnect and then calls `onResync`, because the

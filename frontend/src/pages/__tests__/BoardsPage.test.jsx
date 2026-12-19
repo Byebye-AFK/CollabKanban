@@ -48,7 +48,7 @@ describe('BoardsPage', () => {
   })
 
   test('renders every board once loaded', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     render(<BoardsPage user={{ name: 'Swathesh' }} />)
 
     expect(await screen.findByRole('heading', { name: 'Sprint 24' })).toBeInTheDocument()
@@ -56,25 +56,10 @@ describe('BoardsPage', () => {
   })
 
   test('says so when the user has no boards at all', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [], stats: {} })
     render(<BoardsPage user={{ name: 'Swathesh' }} />)
 
     expect(await screen.findByText(/No boards yet/)).toBeInTheDocument()
-  })
-
-  test('warns when it is showing sample data', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: false })
-    render(<BoardsPage user={{ name: 'Swathesh' }} />)
-
-    expect(await screen.findByText(/Showing sample data/)).toBeInTheDocument()
-  })
-
-  test('shows no sample-data warning when the data is live', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
-    render(<BoardsPage user={{ name: 'Swathesh' }} />)
-
-    await screen.findByRole('heading', { name: 'Sprint 24' })
-    expect(screen.queryByText(/Showing sample data/)).not.toBeInTheDocument()
   })
 
   test('reports a failure instead of an empty grid', async () => {
@@ -85,7 +70,7 @@ describe('BoardsPage', () => {
   })
 
   test('filters the grid from the top-bar search', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     render(<BoardsPage user={{ name: 'Swathesh' }} />)
     await screen.findByRole('heading', { name: 'Sprint 24' })
 
@@ -98,7 +83,7 @@ describe('BoardsPage', () => {
   })
 
   test('says when a search matches nothing', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     render(<BoardsPage user={{ name: 'Swathesh' }} />)
     await screen.findByRole('heading', { name: 'Sprint 24' })
 
@@ -108,7 +93,7 @@ describe('BoardsPage', () => {
   })
 
   test('opens a board with its workspace and name', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     const onOpenBoard = vi.fn()
     render(<BoardsPage user={{ name: 'Swathesh' }} onOpenBoard={onOpenBoard} />)
 
@@ -118,7 +103,7 @@ describe('BoardsPage', () => {
   })
 
   test('switches between grouped and flat arrangements', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     const { container } = render(<BoardsPage user={{ name: 'Swathesh' }} />)
     await screen.findByRole('heading', { name: 'Sprint 24' })
 
@@ -132,7 +117,7 @@ describe('BoardsPage', () => {
   })
 
   test('reorders the grid when the sort changes', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     const { container } = render(<BoardsPage user={{ name: 'Swathesh' }} />)
     await screen.findByRole('heading', { name: 'Sprint 24' })
 
@@ -147,7 +132,7 @@ describe('BoardsPage', () => {
   })
 
   test('starts with the sidebar put away and opens it from the arrow tab', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     const { container } = render(<BoardsPage user={{ name: 'Swathesh' }} />)
     await screen.findByRole('heading', { name: 'Sprint 24' })
 
@@ -159,7 +144,7 @@ describe('BoardsPage', () => {
   })
 
   test('routes rail clicks for other pages but not its own', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     const onNavigate = vi.fn()
     render(<BoardsPage user={{ name: 'Swathesh' }} onNavigate={onNavigate} />)
     await screen.findByRole('heading', { name: 'Sprint 24' })
@@ -180,7 +165,7 @@ describe('BoardsPage', () => {
   })
 
   test('deletes a board after confirmation and drops it from the list', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     deleteBoard.mockResolvedValue({ boardId: 1 })
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<BoardsPage user={{ name: 'Swathesh' }} />)
@@ -194,7 +179,7 @@ describe('BoardsPage', () => {
   })
 
   test('leaves the board in place when deletion is cancelled', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<BoardsPage user={{ name: 'Swathesh' }} />)
 
@@ -205,19 +190,10 @@ describe('BoardsPage', () => {
     confirm.mockRestore()
   })
 
-  test('hides delete while showing sample data', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: false })
-    render(<BoardsPage user={{ name: 'Swathesh' }} />)
-
-    await screen.findByRole('heading', { name: 'Sprint 24' })
-    expect(screen.queryByRole('button', { name: 'Delete Sprint 24' })).not.toBeInTheDocument()
-  })
-
   test('hides delete for a viewer', async () => {
     getDashboard.mockResolvedValue({
       workspaces: [{ ...workspace, role: 'VIEWER' }],
       stats: {},
-      live: true,
     })
     render(<BoardsPage user={{ name: 'Swathesh' }} />)
 

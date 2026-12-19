@@ -82,7 +82,7 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
     return result
   }
 
-  const homes = useMemo(() => (data?.live ? teamHomes(data.workspaces) : []), [data])
+  const homes = useMemo(() => (data ? teamHomes(data.workspaces) : []), [data])
 
   const handleCreateTeam = async ({ name, workspaceId }) => {
     await createTeam({ name, workspaceId })
@@ -153,11 +153,6 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
           </LibraryToolbar>
 
           <div className="app-scroll">
-            {data && !data.live && (
-              <div className="ui-banner lib-banner">
-                Showing sample data — couldn't reach <code>GET /workspace/mine</code>.
-              </div>
-            )}
 
             {loading && <LibraryGridSkeleton />}
 
@@ -188,7 +183,7 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
                     team={team}
                     index={index}
                     largest={largest}
-                    onAddMembers={data.live && canManageTeam(team.role) ? setAddingTo : undefined}
+                    onAddMembers={canManageTeam(team.role) ? setAddingTo : undefined}
                   />
                 )}
               />

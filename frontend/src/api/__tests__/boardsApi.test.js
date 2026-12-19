@@ -55,7 +55,7 @@ describe('boardProgress', () => {
     expect(boardProgress(board)).toEqual({ known: true, total: 1, done: 1, columnCount: 2 })
   })
 
-  test('uses the explicit counters the demo snapshot supplies', () => {
+  test('uses explicit counters when a board carries them', () => {
     const progress = boardProgress({ boardId: 2, name: 'Demo', cards: 34, done: 24 })
 
     expect(progress).toEqual({ known: true, total: 34, done: 24, columnCount: 0 })

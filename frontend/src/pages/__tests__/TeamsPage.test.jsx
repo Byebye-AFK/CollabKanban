@@ -50,7 +50,7 @@ describe('TeamsPage', () => {
   })
 
   test('renders every team once loaded', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     render(<TeamsPage user={{ name: 'Swathesh' }} />)
 
     expect(await screen.findByRole('heading', { name: 'Design' })).toBeInTheDocument()
@@ -58,17 +58,10 @@ describe('TeamsPage', () => {
   })
 
   test('says so when the user has no teams at all', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [], stats: {} })
     render(<TeamsPage user={{ name: 'Swathesh' }} />)
 
     expect(await screen.findByText(/No teams yet/)).toBeInTheDocument()
-  })
-
-  test('warns when it is showing sample data', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: false })
-    render(<TeamsPage user={{ name: 'Swathesh' }} />)
-
-    expect(await screen.findByText(/Showing sample data/)).toBeInTheDocument()
   })
 
   test('reports a failure instead of an empty grid', async () => {
@@ -79,7 +72,7 @@ describe('TeamsPage', () => {
   })
 
   test('filters the grid from the top-bar search', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     render(<TeamsPage user={{ name: 'Swathesh' }} />)
     await screen.findByRole('heading', { name: 'Design' })
 
@@ -92,7 +85,7 @@ describe('TeamsPage', () => {
   })
 
   test('says when a search matches nothing', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     render(<TeamsPage user={{ name: 'Swathesh' }} />)
     await screen.findByRole('heading', { name: 'Design' })
 
@@ -102,7 +95,7 @@ describe('TeamsPage', () => {
   })
 
   test('reorders the grid when the sort changes', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     const { container } = render(<TeamsPage user={{ name: 'Swathesh' }} />)
     await screen.findByRole('heading', { name: 'Design' })
 
@@ -117,7 +110,7 @@ describe('TeamsPage', () => {
   })
 
   test('switches between grouped and flat arrangements', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     const { container } = render(<TeamsPage user={{ name: 'Swathesh' }} />)
     await screen.findByRole('heading', { name: 'Design' })
 
@@ -130,7 +123,7 @@ describe('TeamsPage', () => {
   })
 
   test('scales every meter against the largest team, not the visible one', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     const { container } = render(<TeamsPage user={{ name: 'Swathesh' }} />)
     await screen.findByRole('heading', { name: 'Design' })
 
@@ -142,7 +135,7 @@ describe('TeamsPage', () => {
   })
 
   test('routes rail clicks for other pages but not its own', async () => {
-    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     const onNavigate = vi.fn()
     render(<TeamsPage user={{ name: 'Swathesh' }} onNavigate={onNavigate} />)
     await screen.findByRole('heading', { name: 'Design' })
@@ -170,23 +163,15 @@ describe('TeamsPage', () => {
       teams: [{ id: 3, name: 'Design', memberCount: 0, members: [] }],
     })
 
-    test('offers add members to owners and admins on live data', async () => {
-      getDashboard.mockResolvedValue({ workspaces: [managed('ADMIN')], stats: {}, live: true })
+    test('offers add members to owners and admins', async () => {
+      getDashboard.mockResolvedValue({ workspaces: [managed('ADMIN')], stats: {} })
       render(<TeamsPage user={{ name: 'Swathesh' }} />)
 
       expect(await screen.findByRole('button', { name: 'Add members to Design' })).toBeInTheDocument()
     })
 
     test('hides it from plain members', async () => {
-      getDashboard.mockResolvedValue({ workspaces: [managed('MEMBER')], stats: {}, live: true })
-      render(<TeamsPage user={{ name: 'Swathesh' }} />)
-      await screen.findByRole('heading', { name: 'Design' })
-
-      expect(screen.queryByRole('button', { name: /Add members/ })).not.toBeInTheDocument()
-    })
-
-    test('hides it on sample data, where nothing can be saved', async () => {
-      getDashboard.mockResolvedValue({ workspaces: [managed()], stats: {}, live: false })
+      getDashboard.mockResolvedValue({ workspaces: [managed('MEMBER')], stats: {} })
       render(<TeamsPage user={{ name: 'Swathesh' }} />)
       await screen.findByRole('heading', { name: 'Design' })
 
@@ -194,7 +179,7 @@ describe('TeamsPage', () => {
     })
 
     test('adds the picked people, reloads the teams and confirms', async () => {
-      getDashboard.mockResolvedValue({ workspaces: [managed()], stats: {}, live: true })
+      getDashboard.mockResolvedValue({ workspaces: [managed()], stats: {} })
       addTeamMembers.mockResolvedValue({ added: [12], failed: [] })
       render(<TeamsPage user={{ name: 'Swathesh' }} />)
 
@@ -210,23 +195,15 @@ describe('TeamsPage', () => {
   })
 
   describe('creating teams', () => {
-    test('offers new team to owners and admins on live data', async () => {
-      getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+    test('offers new team to owners and admins', async () => {
+      getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
       render(<TeamsPage user={{ name: 'Swathesh' }} />)
 
       expect(await screen.findByRole('button', { name: 'New team' })).toBeInTheDocument()
     })
 
     test('hides it when the user manages no workspace', async () => {
-      getDashboard.mockResolvedValue({ workspaces: [{ ...workspace, role: 'MEMBER' }], stats: {}, live: true })
-      render(<TeamsPage user={{ name: 'Swathesh' }} />)
-      await screen.findByRole('heading', { name: 'Design' })
-
-      expect(screen.queryByRole('button', { name: 'New team' })).not.toBeInTheDocument()
-    })
-
-    test('hides it on sample data, where nothing can be saved', async () => {
-      getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: false })
+      getDashboard.mockResolvedValue({ workspaces: [{ ...workspace, role: 'MEMBER' }], stats: {} })
       render(<TeamsPage user={{ name: 'Swathesh' }} />)
       await screen.findByRole('heading', { name: 'Design' })
 
@@ -234,7 +211,7 @@ describe('TeamsPage', () => {
     })
 
     test('creates the team, reloads the teams and confirms', async () => {
-      getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+      getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
       createTeam.mockResolvedValue({ teamId: 9, teamName: 'QA', count: 1 })
       render(<TeamsPage user={{ name: 'Swathesh' }} />)
 

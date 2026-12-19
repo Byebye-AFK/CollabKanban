@@ -29,7 +29,7 @@ const workspace = {
 /** Puts the page in its loaded state with the given boards starred. */
 function renderStarred(starredIds = []) {
   localStorage.setItem(STARRED_KEY, JSON.stringify(starredIds))
-  getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {}, live: true })
+  getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
   return render(<StarredPage user={{ name: 'Swathesh' }} />)
 }
 

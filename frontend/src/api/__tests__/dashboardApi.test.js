@@ -85,8 +85,8 @@ describe('normalizeWorkspace', () => {
     expect(board.columns).toHaveLength(1)
   })
 
-  test('keeps the demo snapshot shape unchanged', () => {
-    const demo = {
+  test('keeps an already-normalised shape unchanged', () => {
+    const shaped = {
       workspaceId: 1,
       name: 'Growth Lab',
       role: 'ADMIN',
@@ -95,7 +95,7 @@ describe('normalizeWorkspace', () => {
       boards: [{ boardId: 4, name: 'Q3 Campaigns', cards: 22, done: 9 }],
     }
 
-    expect(normalizeWorkspace(demo)).toMatchObject(demo)
+    expect(normalizeWorkspace(shaped)).toMatchObject(shaped)
   })
 
   test('omits card counters a board never carried', () => {
@@ -166,14 +166,61 @@ describe('getCachedWorkspaces', () => {
     expect(api.getCachedWorkspaces().map(w => w.name)).toEqual(['Product Core'])
   })
 
-  test('holds the sample workspaces when the load fell back to them', async () => {
+  test('rejects, with no sample workspaces, when the load fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
-    vi.spyOn(console, 'log').mockImplementation(() => {})
     const api = await loadFresh()
 
-    const { workspaces } = await api.getDashboard()
+    await expect(api.getDashboard()).rejects.toThrow('offline')
+    expect(api.getCachedWorkspaces()).toEqual([])
+  })
 
-    expect(api.getCachedWorkspaces()).toEqual(workspaces)
+  test('treats an empty list as a real answer', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => [] }))
+    const api = await loadFresh()
+
+    const result = await api.getDashboard()
+
+    expect(result.workspaces).toEqual([])
+    expect(result).not.toHaveProperty('live')
+  })
+})
+
+describe('createWorkspace', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const loadFresh = async () => {
+    vi.resetModules()
+    return import('../dashboardApi')
+  }
+
+  test('posts the trimmed name, normalises the reply and caches it', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ workSpaceId: 42, name: 'Ops', role: 'OWNER', boards: [], teams: [], members: [] }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const api = await loadFresh()
+
+    const created = await api.createWorkspace('  Ops  ')
+
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toMatch(/\/workspace\/create$/)
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body)).toEqual({ name: 'Ops' })
+    expect(created).toMatchObject({ workspaceId: 42, name: 'Ops', role: 'OWNER', boards: [], teams: [] })
+    expect(api.getCachedWorkspaces().map(w => w.workspaceId)).toEqual([42])
+  })
+
+  test('refuses a blank name without calling the server', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const api = await loadFresh()
+
+    await expect(api.createWorkspace('   ')).rejects.toThrow('Give the workspace a name.')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
 

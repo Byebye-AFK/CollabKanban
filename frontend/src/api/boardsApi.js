@@ -47,7 +47,7 @@ export function boardProgress(board) {
     }
   }
 
-  // Demo snapshot shape — explicit counters, nothing inferred.
+  // Explicit counters, when a payload carries them — nothing inferred.
   if (typeof board?.cards === 'number') {
     return {
       known: true,
