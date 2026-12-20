@@ -23,15 +23,19 @@ Generate a key with `openssl rand -base64 32`.
       `/user/delete/{id}` included, must be authenticated.
     - `oauth2Login` with `OauthService` as its success handler.
     - `JwtFilter` added before `UsernamePasswordAuthenticationFilter`.
-    - The entry point is `HttpStatusEntryPoint(UNAUTHORIZED)`, so an
-      unauthenticated request gets a 401, not a redirect.
+    - The entry point is `SessionEntryPoint` (replacing `HttpStatusEntryPoint`),
+      so an unauthenticated request gets a 401, not a redirect. The body is
+      the `GlobalExceptionHandler` JSON shape
+      `{timestamp, status, error, message:"Please sign in again",
+      code:"SESSION_INVALID", path:null}`. `path` is always null so URLs that
+      may carry secrets (future invite tokens) are never echoed.
   - `authenticationProvider`: `DaoAuthenticationProvider(MyuserDetailsService)`
     with `BCryptPasswordEncoder(12)`.
   - `authenticationManager`.
   - `corsConfigurationSource`:
     - Origin: `http://localhost:5173` (still hard-coded here).
     - Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS.
-    - Headers: `*`; credentials allowed; `Authorization` exposed.
+    - Headers: `*`; credentials allowed; `Authorization` and `X-Request-Id` exposed.
     - `maxAge` 3600, registered for `/**`.
 - `JwtService(@Value("${jwt.secret:}") String secret)`:
   - `generateToken(String email)`: subject = email, `issuedAt` = now,
@@ -42,6 +46,14 @@ Generate a key with `openssl rand -base64 32`.
   - `validateToken(String token, DetailsOfUser)`: returns `false` for a null
     token, null details, a null user or a null email.
 - `JwtFilter extends OncePerRequestFilter`: `doFilterInternal`.
+- `RequestIdFilter extends OncePerRequestFilter` (highest precedence): uses the
+  incoming `X-Request-Id` if it matches `[A-Za-z0-9._-]{1,64}`, else a random
+  UUID. Puts it in the MDC key `requestId` (printed by
+  `logging.pattern.level`), echoes it in the `X-Request-Id` response header and
+  clears the MDC afterwards. It also runs on the `/error` dispatch, reusing the
+  id from the first pass (kept in a request attribute).
+- `SessionEntryPoint implements AuthenticationEntryPoint`: the 401 described
+  above.
 - `MyuserDetailsService implements UserDetailsService`:
   `loadUserByUsername(String email)`, throws `UsernameNotFoundException` for a
   blank or unknown email.

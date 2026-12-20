@@ -13,8 +13,6 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.cors.CorsConfiguration;
@@ -57,9 +55,9 @@ public class Security {
             // Without this, any unauthenticated request (including the internal
             // /error dispatch after a 404) is redirected to the Google OAuth
             // login page, which a fetch() from the SPA sees as a CORS failure
-            // instead of the real status code. APIs answer with 401.
+            // instead of the real status code. APIs answer with 401 (JSON, code SESSION_INVALID).
             security.exceptionHandling(ex -> ex.authenticationEntryPoint(
-                    new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)));
+                    new SessionEntryPoint()));
             security.addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
             return security.build();
 
@@ -90,7 +88,7 @@ public class Security {
         config.setAllowedOrigins(List.of(frontendUrl.replaceAll("/+$", "")));
         config.setAllowCredentials(true);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setExposedHeaders(List.of("Authorization"));
+        config.setExposedHeaders(List.of("Authorization", "X-Request-Id"));
         config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source=new UrlBasedCorsConfigurationSource();

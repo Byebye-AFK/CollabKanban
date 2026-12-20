@@ -25,6 +25,8 @@ request/response types, error mapping, security and STOMP messaging.
   - [`DTO`](./DTO/README.md): request bodies.
   - [`Response`](./Response/README.md): response shapes (Workspace → Board →
     Column → Card nesting).
+  - [`Access`](./Access/README.md): `AccessPolicy`, the pure yes/no access
+    rules shared by HTTP (`WorkspaceAccess`) and STOMP.
   - [`Errors`](./Errors/README.md): `GlobalExceptionHandler`, which maps
     optimistic-lock, not-found and constraint-violation exceptions.
   - [`authentication`](./authentication/README.md): Spring Security, JWT,
@@ -33,8 +35,8 @@ request/response types, error mapping, security and STOMP messaging.
     `/ws`, its CONNECT/SUBSCRIBE checks and the simple broker on `/topic`.
 
 ## Invariants
-- Permissions are decided in one place, `WorkSpace/WorkspaceAccess`, always
-  from the caller that `JwtFilter` put in the SecurityContext, never from an
+- Permissions are decided by `Access/AccessPolicy` (pure rules, user passed in);
+  `WorkSpace/WorkspaceAccess` applies them to HTTP requests, always from the caller that `JwtFilter` put in the SecurityContext, never from an
   id in the request body:
   - any workspace role can read;
   - OWNER, ADMIN and MEMBER can change boards, columns and cards (a MEMBER
@@ -57,7 +59,8 @@ request/response types, error mapping, security and STOMP messaging.
   `ResponseStatusException` (400/401/403/404/409) thrown by a service.
 
 ## Side Effects
-- On startup: JPA connects to PostgreSQL with `ddl-auto=update`, and
+- On startup: Flyway migrates the schema, JPA connects to PostgreSQL with
+  `ddl-auto=validate` (see Database schema below), and
   `JwtService` loads its signing key from `jwtsecret`. If that is unset, it
   generates a temporary key and logs a warning.
 - No beans are registered in this root package beyond Boot auto-configuration.
@@ -66,3 +69,15 @@ request/response types, error mapping, security and STOMP messaging.
 - Run: `mvn test` (from the repository root). The unit tests under
   `src/test/java/.../Kanban/<package>/` need no database.
   `KanbanApplicationTests` starts the full context and needs PostgreSQL.
+
+## Database schema (Flyway)
+- Schema changes are SQL migrations in `src/main/resources/db/migration`.
+  Hibernate only validates (`spring.jpa.hibernate.ddl-auto=${ddlauto:validate}`),
+  so an entity change without a migration fails startup.
+- `V1__baseline.sql` is the schema Hibernate generated before Flyway existed.
+  With `baseline-on-migrate=true` and `baseline-version=1`, a non-empty
+  database without Flyway history is marked version 1 (V1 is not run); an empty
+  one runs V1.
+- To change the schema: add `V2__short_description.sql` (next number, two
+  underscores, never edit an applied file), write plain SQL, update the entity,
+  run `mvn test`. Use `ddlauto=update` only for throwaway experiments.

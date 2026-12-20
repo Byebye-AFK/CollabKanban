@@ -111,3 +111,15 @@ describe('session storage', () => {
     expect(() => signOut()).not.toThrow()
   })
 })
+
+describe('signOut and pending invites', () => {
+  test('signOut keeps a pending invite so it survives re-authentication', () => {
+    localStorage.setItem('jwt_token', 't')
+    localStorage.setItem('kanban_user', '{}')
+    localStorage.setItem('kanban_pending_invite', '{"token":"x","savedAt":1}')
+
+    signOut()
+
+    expect(localStorage.getItem('kanban_pending_invite')).toBe('{"token":"x","savedAt":1}')
+  })
+})

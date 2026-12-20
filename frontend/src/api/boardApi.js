@@ -1,33 +1,4 @@
-import { parseApiError } from './apiError'
-import { API_BASE_URL } from './config'
-
-// ── Base URL ─────────────────────────────────────────────────
-// Set VITE_API_URL to your Spring Boot origin for deployments (see config.js).
-const BASE_URL = API_BASE_URL
-
-// ── Helpers ──────────────────────────────────────────────────
-async function request(path, options = {}) {
-  const token = localStorage.getItem('jwt_token')
-
-  const res = await fetch(`${BASE_URL}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
-    ...options,
-  })
-
-  // err.status carries the code (callers branch on it — e.g. 409 is an
-  // optimistic-lock conflict, handled differently from a generic failure);
-  // err.message is now the backend's own message, not a generic string.
-  if (!res.ok) throw await parseApiError(res)
-
-  // 204 No Content → return null
-  if (res.status === 204) return null
-
-  return res.json()
-}
+import { request } from './client'
 
 // ── Board ─────────────────────────────────────────────────────
 

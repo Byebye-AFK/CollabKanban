@@ -1,5 +1,6 @@
 import { Client } from '@stomp/stompjs'
 import { WS_URL } from './config'
+import { notifySessionEnded } from './client'
 
 // ── STOMP over native WebSocket ─────────────────────────────────
 // Receive-only. Writes go over REST so they stay behind JwtFilter and
@@ -88,6 +89,13 @@ export function buildConnectHeaders(token = readToken()) {
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
+const AUTH_FAILURE = /invalid token|unauthori[sz]ed|sign in/i
+
+/** True when a STOMP ERROR frame says the credentials were rejected. */
+function isAuthFailure(frame) {
+  return AUTH_FAILURE.test(`${frame?.headers?.message ?? ''} ${frame?.body ?? ''}`)
+}
+
 function getClient() {
   if (client) return client
 
@@ -108,7 +116,15 @@ function getClient() {
     handleDisconnect()
   }
   client.onStompError = (frame) => {
-    console.error('Board socket STOMP error:', frame?.headers?.message ?? 'unknown')
+    const message = frame?.headers?.message ?? ''
+    if (isAuthFailure(frame)) {
+      // A bad token will not get better by retrying, so stop the reconnect
+      // loop and let the app end the session instead.
+      disconnectSocket()
+      notifySessionEnded()
+      return
+    }
+    console.error('Board socket STOMP error:', message || 'unknown')
   }
 
   return client

@@ -232,7 +232,19 @@ One function, reading live membership, decides access for both page requests and
 7. No search for users outside the team.
 8. The backend runs on Render.
 
-### Decisions the author still needs to make (raised by the review)
+### Decisions taken after the review (approved 2026-12-20)
+
+1. **Migration:** Flyway with `baseline-on-migrate`; `ddl-auto` becomes `validate` (overridable with the `ddlauto` env var). One forward-only release, with a Render Postgres backup taken just before deploy as the rollback. OWNER and ADMIN become MANAGER; the workspace creator is recorded as owner, cannot be removed by other managers, and is the only one who can delete the workspace. Existing team members keep their workspace role on the team (OWNER/ADMIN become TEAM_LEADER); a team without a leader gets the first manager as leader. Team-less boards move into one "General" team per workspace containing all current workspace members. The one intended loss: non-managers no longer read other teams' boards.
+2. **Forced logout:** no code. The author changes `jwtsecret` on Render by hand whenever everyone must sign in again. The frontend's shared 401 handler and the socket's sign-out on authentication errors make that land on the sign-in screen.
+3. **Requests and links:** join requests are unique per person and team (board kept only as the landing place) and record the invite that produced them. A link's power is re-checked against its creator's current role at accept time. Links have a use count and limit, default expiry 7 days (maximum 30); requests expire after 14 days.
+4. **Managers:** read and edit every board in their workspace and can appoint Team Leaders on any team.
+5. **Rejections:** a rejected request is kept for 7 days so the person sees "declined" and cannot immediately ask again; approved requests are deleted.
+6. **Notifications:** polling (joiner waiting screen every 30 s; leader badge loaded with the dashboard). Per-user push later.
+7. **Audit:** structured INFO log lines plus `added_by` / `added_at` on team membership; no audit table.
+8. **Page addresses:** `/board/<id>` alongside `/invite#<token>` and `/oauth2/callback`, read by one module.
+9. **Scope:** the author's design, not the smaller contrarian version.
+
+### Decisions the author still needed to make (raised by the review; now resolved above)
 
 1. **Migration tool and mapping.** Adopt Flyway (or a guarded startup migration), and approve a written old-to-new role mapping that keeps everyone's current access. What ADMIN becomes; who leads each existing team; where workspace Members and Viewers on no team go; one team per old team-less board, or one "General" team per workspace.
 2. **Forced logout.** Keep it, move it to its own concept, or replace it with a one-time `jwtsecret` rotation plus per-user token versions. If kept: issue-time cutoff instead of exact match, and Render build filters for frontend commits.

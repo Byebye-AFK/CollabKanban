@@ -1,9 +1,10 @@
 package com.collabKanban.Kanban.Websockets;
 
+import com.collabKanban.Kanban.Access.AccessPolicy;
 import com.collabKanban.Kanban.Boards.Board;
 import com.collabKanban.Kanban.Boards.BoardRepo;
 import com.collabKanban.Kanban.UserSpace.Users;
-import com.collabKanban.Kanban.WorkSpace.WorkspaceMemberRepo;
+
 import com.collabKanban.Kanban.authentication.DetailsOfUser;
 import com.collabKanban.Kanban.authentication.JwtService;
 import com.collabKanban.Kanban.authentication.MyuserDetailsService;
@@ -40,7 +41,8 @@ import java.util.regex.Pattern;
  *    prefix a SEND to /topic would otherwise reach every subscriber.
  *
  * WorkspaceAccess cannot be used here: there is no HTTP SecurityContext on a
- * STOMP frame, so the user comes from the session instead.
+ * STOMP frame, so the user comes from the session and the decision from
+ * AccessPolicy, which takes the user explicitly.
  */
 @Component
 public class StompAuthInterceptor implements ChannelInterceptor {
@@ -55,14 +57,14 @@ public class StompAuthInterceptor implements ChannelInterceptor {
     private final JwtService jwtService;
     private final MyuserDetailsService userDetailsService;
     private final BoardRepo boardRepo;
-    private final WorkspaceMemberRepo workspaceMemberRepo;
+    private final AccessPolicy accessPolicy;
 
     public StompAuthInterceptor(JwtService jwtService, MyuserDetailsService userDetailsService,
-                                BoardRepo boardRepo, WorkspaceMemberRepo workspaceMemberRepo) {
+                                BoardRepo boardRepo, AccessPolicy accessPolicy) {
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
         this.boardRepo = boardRepo;
-        this.workspaceMemberRepo = workspaceMemberRepo;
+        this.accessPolicy = accessPolicy;
     }
 
     @Override
@@ -121,8 +123,7 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         Board board = boardRepo.findById(boardId)
                 .orElseThrow(() -> new AccessDeniedException("Board not found"));
 
-        if (board.getWorkspace() == null
-                || workspaceMemberRepo.getRoleOfMember(user, board.getWorkspace()) == null) {
+        if (!accessPolicy.canReadBoard(user, board)) {
             throw new AccessDeniedException("You are not a member of this board's workspace");
         }
     }

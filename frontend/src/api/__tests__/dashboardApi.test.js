@@ -166,6 +166,16 @@ describe('getCachedWorkspaces', () => {
     expect(api.getCachedWorkspaces().map(w => w.name)).toEqual(['Product Core'])
   })
 
+  test('clearCachedWorkspaces forgets the last load', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => [apiWorkspace] }))
+    const api = await loadFresh()
+    await api.getDashboard()
+
+    api.clearCachedWorkspaces()
+
+    expect(api.getCachedWorkspaces()).toEqual([])
+  })
+
   test('rejects, with no sample workspaces, when the load fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
     const api = await loadFresh()

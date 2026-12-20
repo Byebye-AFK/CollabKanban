@@ -346,3 +346,44 @@ describe('disconnectSocket', () => {
     expect(isSocketConnected()).toBe(false)
   })
 })
+
+describe('authentication failures', () => {
+  async function setup() {
+    const socket = await loadSocket()
+    // Same module instance socket.js imported, since loadSocket reset modules first.
+    const { setSessionEndedHandler } = await import('../client')
+    const handler = vi.fn()
+    setSessionEndedHandler(handler)
+    socket.subscribeToBoard(7, {})
+    return { handler, ...socket }
+  }
+
+  test.each([
+    'Invalid token',
+    'UNAUTHORIZED',
+    'Please Sign In to continue',
+  ])('"%s" stops the client and ends the session', async (message) => {
+    const { handler } = await setup()
+    const c = only()
+    c.onStompError({ headers: { message } })
+    expect(c.deactivateCount).toBe(1)
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  test('matches auth text in the frame body too', async () => {
+    const { handler } = await setup()
+    only().onStompError({ headers: { message: 'error' }, body: 'Invalid token supplied' })
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  test('other STOMP errors keep today\'s behaviour', async () => {
+    const { handler } = await setup()
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const c = only()
+    c.onStompError({ headers: { message: 'Not a member of this board' } })
+    expect(c.deactivateCount).toBe(0)
+    expect(handler).not.toHaveBeenCalled()
+    expect(errSpy).toHaveBeenCalled()
+    errSpy.mockRestore()
+  })
+})

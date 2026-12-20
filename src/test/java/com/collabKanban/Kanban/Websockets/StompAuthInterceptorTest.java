@@ -1,6 +1,8 @@
 package com.collabKanban.Kanban.Websockets;
 
+import com.collabKanban.Kanban.Access.AccessPolicy;
 import com.collabKanban.Kanban.Boards.Board;
+import com.collabKanban.Kanban.Team.TeamMemberRepo;
 import com.collabKanban.Kanban.Boards.BoardRepo;
 import com.collabKanban.Kanban.UserSpace.Users;
 import com.collabKanban.Kanban.WorkSpace.Role;
@@ -48,7 +50,8 @@ class StompAuthInterceptorTest {
         userDetailsService = mock(MyuserDetailsService.class);
         boardRepo = mock(BoardRepo.class);
         workspaceMemberRepo = mock(WorkspaceMemberRepo.class);
-        interceptor = new StompAuthInterceptor(jwtService, userDetailsService, boardRepo, workspaceMemberRepo);
+        interceptor = new StompAuthInterceptor(jwtService, userDetailsService, boardRepo,
+                new AccessPolicy(workspaceMemberRepo, mock(TeamMemberRepo.class)));
 
         user = new Users();
         user.setUserId(1L);

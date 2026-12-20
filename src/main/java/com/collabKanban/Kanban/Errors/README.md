@@ -9,7 +9,7 @@ way.
 ## Interface
 | Handler | Exception | Status | `message` |
 |---|---|---|---|
-| `handleStaleWrite` | `OptimisticLockingFailureException` (and subclasses, e.g. `ObjectOptimisticLockingFailureException`) | 409 CONFLICT | "Someone else changed this card first. Reload and try again." |
+| `handleStaleWrite` | `OptimisticLockingFailureException` (and subclasses, e.g. `ObjectOptimisticLockingFailureException`) | 409 CONFLICT | "Someone else changed this first. Reload and try again." (entity-neutral: it covers any versioned entity) |
 | `handleMissingEntity` | `jakarta.persistence.EntityNotFoundException` | 404 NOT_FOUND | "That item no longer exists." |
 | `handleDuplicate` | `DataIntegrityViolationException` | 409 CONFLICT | "That already exists." |
 

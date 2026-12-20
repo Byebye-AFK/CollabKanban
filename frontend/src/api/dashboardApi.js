@@ -10,25 +10,7 @@
 // create one.
 
 import { boardProgress } from './boardsApi'
-import { parseApiError } from './apiError'
-import { API_BASE_URL } from './config'
-
-const BASE_URL = API_BASE_URL
-
-async function request(path, { method = 'GET', body } = {}) {
-  const token = localStorage.getItem('jwt_token')
-  const res = await fetch(`${BASE_URL}${path}`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  })
-  if (!res.ok) throw await parseApiError(res)
-  if (res.status === 204) return null
-  return res.json()
-}
+import { request } from './client'
 
 /** Only the workspace owner may delete it. Matches WorkspaceAccess.OWNERS. */
 export function canDeleteWorkspace(role) {
@@ -179,6 +161,11 @@ export function normalizeWorkspace(workspace, index = 0) {
 // from already loaded. A board is only ever opened from such a page, so
 // this is filled by the time anyone asks.
 let lastWorkspaces = []
+
+/** Forgets the last load, so the next user on this page never sees it. */
+export function clearCachedWorkspaces() {
+  lastWorkspaces = []
+}
 
 /** The workspaces from the most recent getDashboard(), or [] before one. */
 export function getCachedWorkspaces() {

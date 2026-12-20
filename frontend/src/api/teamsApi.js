@@ -11,10 +11,7 @@
 // takes one `{teamId, userId}` at a time.
 
 import { filterBy, sortBy } from './library'
-import { parseApiError } from './apiError'
-import { API_BASE_URL } from './config'
-
-const BASE_URL = API_BASE_URL
+import { request } from './client'
 
 /** Roles the server lets change a team's membership. */
 const TEAM_MANAGER_ROLES = ['OWNER', 'ADMIN']
@@ -92,18 +89,8 @@ export function availableMembers(team = {}) {
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
-async function postJson(path, body) {
-  const token = localStorage.getItem('jwt_token')
-  const res = await fetch(`${BASE_URL}${path}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) throw await parseApiError(res)
-  return res.json()
+function postJson(path, body) {
+  return request(path, { method: 'POST', body })
 }
 
 function addTeamMember(teamId, userId) {

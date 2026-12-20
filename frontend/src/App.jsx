@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import BoardPage from './pages/BoardPage'
 import LandingPage from './pages/LandingPage'
 import DashboardPage from './pages/DashboardPage'
@@ -7,7 +7,10 @@ import StarredPage from './pages/StarredPage'
 import TeamsPage from './pages/TeamsPage'
 import LoginModal from './components/LoginModal'
 import { getStoredUser, signOut as clearSession, consumeOauthCallback } from './api/authApi'
-import { rememberVisit } from './api/dashboardApi'
+import { rememberVisit, getCachedWorkspaces, clearCachedWorkspaces, getDashboard } from './api/dashboardApi'
+import { setSessionEndedHandler } from './api/client'
+import { disconnectSocket } from './api/socket'
+import { readUrlIntent, boardPath, savePendingBoard, takePendingBoard } from './api/urlIntent'
 
 /** Where a board's Back control returns you, named for where you came from. */
 const BACK_LABEL = {
@@ -27,7 +30,41 @@ const PAGES = ['dashboard', 'boards', 'starred', 'teams']
  */
 const DASHBOARD_SECTIONS = ['graph', 'workspaces']
 
+const SESSION_ENDED_NOTICE = 'Your session ended. Please sign in again.'
+const BOARD_LOAD_FAILED_NOTICE = 'Could not load that board. Please try again.'
+const BOARD_NOT_FOUND_NOTICE = 'That board could not be found, or you do not have access to it.'
+
+/** Finds the workspace holding a board, in a list of normalised workspaces. */
+function workspaceWithBoard(workspaces, boardId) {
+  return (workspaces || []).find(ws => ws.boards?.some(b => b.boardId === boardId)) || null
+}
+
+/** Swaps the address bar without adding a history entry. */
+function replaceUrl(path) {
+  if (window.location.pathname !== path) window.history.replaceState({}, '', path)
+}
+
 const css = {
+  noticeClose: {
+    marginLeft: 12,
+    background: 'none',
+    border: 'none',
+    cursor: 'pointer',
+    color: 'inherit',
+    fontSize: 16,
+  },
+  notice: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    margin: '12px 16px 0',
+    padding: '10px 14px',
+    borderRadius: 8,
+    border: '1px solid var(--border, #d0d7de)',
+    background: 'var(--bg-elevated, #fff)',
+    color: 'var(--text, inherit)',
+    fontSize: 14,
+  },
   app: {
     height: '100vh',
     display: 'flex',
@@ -58,32 +95,136 @@ export default function App() {
   // True from a fresh sign-in until the dashboard has played its greeting,
   // so the animation runs on login and not every time you return to it.
   const [isWelcomePending, setIsWelcomePending] = useState(false)
+  // A short message shown above the landing page or dashboard (session ended,
+  // deep-linked board missing). Cleared by the next sign-in.
+  const [notice, setNotice] = useState(null)
+
+  // Refs let the long-lived listeners below see current state without
+  // being re-registered on every render.
+  const userRef = useRef(null)
+  userRef.current = user
+  // The URL is read once; in StrictMode the effect runs twice and an invite
+  // has already been stripped from the address bar by the second run.
+  const startupIntentRef = useRef(null)
+  // The board to open at startup, resolved once for the same StrictMode reason.
+  const startupBoardRef = useRef(null)
+  // Lets a slow deep-link lookup be ignored once a newer navigation happened.
+  const navSeqRef = useRef(0)
+
+  /** Clears every open-board piece of state. */
+  const resetBoardState = () => {
+    setActiveBoardId(null)
+    setActiveBoardName(null)
+    setActiveWorkspace(null)
+  }
+
+  /**
+   * Opens a board known only by id (deep link, back/forward). The workspace
+   * comes from the cached dashboard load, or a fresh one when nothing is
+   * cached yet. When the board is not among the user's workspaces the
+   * address is reset to "/" and a notice is shown (a different one when the
+   * load itself failed).
+   */
+  const openBoardById = async (boardId) => {
+    const seq = ++navSeqRef.current
+    let workspace = workspaceWithBoard(getCachedWorkspaces(), boardId)
+    // A failed load says nothing about the board, so it gets its own message.
+    let loadFailed = false
+    if (!workspace) {
+      try {
+        const { workspaces } = await getDashboard()
+        workspace = workspaceWithBoard(workspaces, boardId)
+      } catch {
+        loadFailed = true
+      }
+    }
+    if (seq !== navSeqRef.current) return
+    if (workspace) {
+      openBoard(boardId, workspace, undefined, { push: false })
+    } else {
+      resetBoardState()
+      replaceUrl('/')
+      setNotice({ kind: 'status', text: loadFailed ? BOARD_LOAD_FAILED_NOTICE : BOARD_NOT_FOUND_NOTICE })
+    }
+  }
 
   useEffect(() => {
+    if (!startupIntentRef.current) startupIntentRef.current = readUrlIntent()
+    const intent = startupIntentRef.current
+
     const oauthUser = consumeOauthCallback()
-    setUser(oauthUser || getStoredUser())
+    const current = oauthUser || getStoredUser()
+    setUser(current)
     if (oauthUser) setIsWelcomePending(true)
+
+    // A link opened while signed out is parked in sessionStorage, because a
+    // Google sign-in leaves the page entirely and comes back to "/".
+    if (intent.type === 'board' && !current) savePendingBoard(intent.boardId)
+    if (current && !startupBoardRef.current) {
+      const parked = takePendingBoard()
+      startupBoardRef.current = intent.type === 'board' ? intent.boardId : parked
+    }
+    if (current && startupBoardRef.current) openBoardById(startupBoardRef.current)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A 401 from the API or an auth rejection on the socket both mean the token
+  // is no good: drop the session and say why, rather than leave a dead UI.
+  useEffect(() => {
+    setSessionEndedHandler(() => {
+      const hadSession = Boolean(userRef.current)
+      clearSession()
+      disconnectSocket()
+      navSeqRef.current++
+      takePendingBoard()
+      clearCachedWorkspaces()
+      setUser(null)
+      setView('dashboard')
+      resetBoardState()
+      replaceUrl('/')
+      if (hadSession) setNotice({ kind: 'alert', text: SESSION_ENDED_NOTICE })
+    })
+    return () => setSessionEndedHandler(null)
   }, [])
+
+  // Back/forward moves between a board and "/" without a router.
+  useEffect(() => {
+    const onPopState = () => {
+      if (!userRef.current) return
+      const intent = readUrlIntent()
+      if (intent.type === 'board') {
+        openBoardById(intent.boardId)
+      } else {
+        navSeqRef.current++
+        resetBoardState()
+      }
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
    * Opens a board and records the visit so the dashboard's
    * "Last board" tile has something to point at.
    */
-  const openBoard = (id, workspace, boardName) => {
+  const openBoard = (id, workspace, boardName, { push = true } = {}) => {
     const parsed = parseInt(id, 10)
     if (isNaN(parsed) || parsed <= 0) return
     const board = workspace?.boards?.find(b => b.boardId === parsed)
     const name = boardName || board?.name || `Board ${parsed}`
+    setNotice(null)
     setActiveBoardId(parsed)
     setActiveBoardName(name)
     setActiveWorkspace(workspace || null)
+    if (push && window.location.pathname !== boardPath(parsed)) {
+      window.history.pushState({ boardId: parsed }, '', boardPath(parsed))
+    }
     rememberVisit({ boardId: parsed, name, workspaceName: workspace?.name })
   }
 
   const backToDashboard = () => {
-    setActiveBoardId(null)
-    setActiveBoardName(null)
-    setActiveWorkspace(null)
+    navSeqRef.current++
+    resetBoardState()
+    if (window.location.pathname !== '/') window.history.pushState({}, '', '/')
   }
 
   /**
@@ -112,14 +253,39 @@ export default function App() {
     setUser(signedInUser)
     setIsWelcomePending(true)
     setLoginOpen(false)
+    setNotice(null)
+    const boardId = takePendingBoard()
+    if (boardId) {
+      // Listeners read userRef, which only catches up on the next render.
+      userRef.current = signedInUser
+      openBoardById(boardId)
+    } else {
+      replaceUrl('/')
+    }
   }
 
   const signOut = () => {
     clearSession()
+    disconnectSocket()
+    clearCachedWorkspaces()
+    navSeqRef.current++
     setUser(null)
     setView('dashboard')
-    backToDashboard()
+    resetBoardState()
+    // A signed-out visitor should not sit on a board address.
+    replaceUrl('/')
   }
+
+  const noticeBanner = notice && (
+    // An alert is announced when it appears; a late-inserted status often is
+    // not. The session ending is the one message that must be heard.
+    <div role={notice.kind} style={css.notice}>
+      <span>{notice.text}</span>
+      <button type="button" style={css.noticeClose} aria-label="Dismiss notice" onClick={() => setNotice(null)}>
+        ×
+      </button>
+    </div>
+  )
 
   // ── Board view ──
   // BoardPage renders inside the same sidebar shell as every other page,
@@ -192,6 +358,7 @@ export default function App() {
     return (
       <div style={css.app}>
         <main style={css.main}>
+          {noticeBanner}
           <DashboardPage
             user={user}
             onOpenBoard={(id, workspace) => openBoard(id, workspace)}
@@ -211,6 +378,7 @@ export default function App() {
   return (
     <div style={css.app}>
       <main style={{ ...css.main, overflow: 'auto' }}>
+        {noticeBanner}
         <LandingPage onOpenBoard={() => setLoginOpen(true)} onLogin={() => setLoginOpen(true)} />
       </main>
       {loginOpen && <LoginModal onClose={() => setLoginOpen(false)} onLogin={handleLogin} />}

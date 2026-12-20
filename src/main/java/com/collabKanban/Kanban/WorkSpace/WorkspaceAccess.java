@@ -1,8 +1,8 @@
 package com.collabKanban.Kanban.WorkSpace;
 
+import com.collabKanban.Kanban.Access.AccessPolicy;
 import com.collabKanban.Kanban.Boards.Board;
 import com.collabKanban.Kanban.Team.Team;
-import com.collabKanban.Kanban.Team.TeamMemberRepo;
 import com.collabKanban.Kanban.UserSpace.Users;
 import com.collabKanban.Kanban.authentication.DetailsOfUser;
 import org.springframework.http.HttpStatus;
@@ -15,7 +15,7 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * The single place that decides who may read or change what.
+ * Turns the decisions of {@link AccessPolicy} into HTTP errors for the signed-in caller.
  *
  * Every check starts from the caller that JwtFilter put in the
  * SecurityContext, never from an id in the request body, so a client cannot
@@ -34,16 +34,14 @@ import java.util.Set;
 public class WorkspaceAccess {
 
     public static final Set<Role> ALL_ROLES = EnumSet.allOf(Role.class);
-    public static final Set<Role> EDITORS = EnumSet.of(Role.OWNER, Role.ADMIN, Role.MEMBER);
-    public static final Set<Role> MANAGERS = EnumSet.of(Role.OWNER, Role.ADMIN);
+    public static final Set<Role> EDITORS = AccessPolicy.EDITORS;
+    public static final Set<Role> MANAGERS = AccessPolicy.MANAGERS;
     public static final Set<Role> OWNERS = EnumSet.of(Role.OWNER);
 
-    private final WorkspaceMemberRepo workspaceMemberRepo;
-    private final TeamMemberRepo teamMemberRepo;
+    private final AccessPolicy policy;
 
-    public WorkspaceAccess(WorkspaceMemberRepo workspaceMemberRepo, TeamMemberRepo teamMemberRepo) {
-        this.workspaceMemberRepo = workspaceMemberRepo;
-        this.teamMemberRepo = teamMemberRepo;
+    public WorkspaceAccess(AccessPolicy policy) {
+        this.policy = policy;
     }
 
     /** The signed-in caller. 401 if the request carries no valid token. */
@@ -60,7 +58,7 @@ public class WorkspaceAccess {
         if (workspace == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found");
         }
-        Role role = workspaceMemberRepo.getRoleOfMember(currentUser(), workspace);
+        Role role = policy.roleIn(currentUser(), workspace);
         if (role == null) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not a member of this workspace");
         }
@@ -91,12 +89,9 @@ public class WorkspaceAccess {
         if (board == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Board not found");
         }
-        Role role = requireRole(board.getWorkspace(), EDITORS);
-        Team team = board.getTeam();
-        if (team == null || MANAGERS.contains(role)) {
-            return;
-        }
-        if (!teamMemberRepo.existsByMembersAndTeams(currentUser(), team)) {
+        requireRole(board.getWorkspace(), EDITORS);
+        if (!policy.canEditBoard(currentUser(), board)) {
+            Team team = board.getTeam();
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Only members of " + team.getName() + " can change this board");
         }

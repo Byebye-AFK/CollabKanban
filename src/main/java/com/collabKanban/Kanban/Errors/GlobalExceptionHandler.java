@@ -30,7 +30,8 @@ public class GlobalExceptionHandler {
 
     /**
      * Someone else committed a change to the same row first (@Version
-     * mismatch at flush). OptimisticLockingFailureException is the parent of
+     * mismatch at flush) on any versioned entity; the message is deliberately
+     * entity-neutral. OptimisticLockingFailureException is the parent of
      * ObjectOptimisticLockingFailureException, so both are covered.
      *
      * This is one of two sources of a 409 on a card move. The other is the
@@ -44,7 +45,7 @@ public class GlobalExceptionHandler {
             OptimisticLockingFailureException ex, HttpServletRequest request) {
         log.debug("Optimistic lock conflict on {}", request.getRequestURI(), ex);
         return error(HttpStatus.CONFLICT,
-                "Someone else changed this card first. Reload and try again.", request);
+                "Someone else changed this first. Reload and try again.", request);
     }
 
     /** A getReferenceById() proxy pointed at a row that does not exist. */
