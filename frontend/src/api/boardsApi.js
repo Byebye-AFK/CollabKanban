@@ -85,19 +85,15 @@ export function flattenBoards(workspaces = [], recent = []) {
       workspaceId: workspace.workspaceId,
       workspaceName: workspace.name,
       members: workspace.members || [],
-      role: workspace.role,
+      teamId: board.teamId,
+      teamName: board.teamName,
+      myRole: board.myRole ?? null,
+      canEdit: board.canEdit === true,
+      canManage: board.canManage === true,
       progress: boardProgress(board),
       lastVisitedAt: visitedAt.get(board.boardId) ?? null,
     })),
   )
-}
-
-/** Roles that may change a board. Matches WorkspaceAccess.EDITORS. */
-const BOARD_EDITOR_ROLES = ['OWNER', 'ADMIN', 'MEMBER']
-
-/** True when this workspace role may delete a board. The server still checks team membership. */
-export function canDeleteBoard(role) {
-  return BOARD_EDITOR_ROLES.includes(role)
 }
 
 export const SORTS = [

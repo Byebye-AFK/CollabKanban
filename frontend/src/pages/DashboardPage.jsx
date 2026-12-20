@@ -11,7 +11,9 @@ import GraphView from '../components/dashboard/GraphView'
 import WorkspaceList from '../components/dashboard/WorkspaceList'
 import CreateWorkspaceModal from '../components/dashboard/CreateWorkspaceModal'
 import useScrollSpy from '../hooks/useScrollSpy'
-import { getDashboard, createWorkspace, relativeTime, deleteWorkspace, canDeleteWorkspace, forgetWorkspace, forgetVisit, workspaceStats } from '../api/dashboardApi'
+import { canDeleteWorkspace } from '../api/capabilities'
+import { accessSummary } from '../api/roleLabels'
+import { getDashboard, createWorkspace, relativeTime, deleteWorkspace, forgetWorkspace, forgetVisit, workspaceStats } from '../api/dashboardApi'
 import { boardProgress } from '../api/boardsApi'
 import './DashboardPage.css'
 
@@ -281,9 +283,9 @@ export default function DashboardPage({
       {openWs && (
         <Modal
           title={openWs.name}
-          kicker={`${openWs.teams.length} teams · ${openWs.members.length} members · you are ${openWs.role.toLowerCase()}`}
+          kicker={`${openWs.teams.length} teams · ${openWs.members.length} members · your access: ${accessSummary(openWs).toLowerCase()}`}
           onClose={closeWorkspace}
-          footer={canDeleteWorkspace(openWs.role) ? (
+          footer={canDeleteWorkspace(openWs) ? (
             <>
               <span className="ui-hint">Deletes every board, team and member.</span>
               <button

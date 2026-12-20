@@ -33,7 +33,7 @@ public class Board {
     List<Colum> columns=new ArrayList<>();
 
     @ManyToOne
-    @JoinColumn(name="teamId")   // nullable: a board does not have to belong to a team
+    @JoinColumn(name="teamId", nullable = false)   // every board belongs to a team
     private Team team;
 
     // Boxed so the column can be added to an existing table; null reads as off.

@@ -11,7 +11,7 @@ import DisplayMenu from '../components/board/DisplayMenu'
 import KanbanModeToggle from '../components/board/KanbanModeToggle'
 import AddTeamMembersModal from '../components/teams/AddTeamMembersModal'
 import { deleteBoard } from '../api/boardApi'
-import { canDeleteBoard } from '../api/boardsApi'
+import { canEditBoard, canManageBoard, REASONS } from '../api/capabilities'
 import { getCachedWorkspaces, forgetBoard, forgetVisit } from '../api/dashboardApi'
 import { BOARD_VIEWS, filterColumnsByView } from '../api/boardStatus'
 import { getHidden, toggleHidden, partitionColumns, getDisplay, setDisplay } from '../api/boardPrefsApi'
@@ -91,8 +91,8 @@ export default function BoardPage({
 
   // The Kanban limits follow the team size, which only the server counts,
   // so a bigger team means reloading the board for its new limits.
-  const addMembers = useCallback(async (userIds) => {
-    const result = await addTeamMembers(userIds)
+  const addMembers = useCallback(async (userIds, role) => {
+    const result = await addTeamMembers(userIds, role)
     if (result?.added?.length > 0) loadBoard(boardId)
     return result
   }, [addTeamMembers, loadBoard, boardId])
@@ -146,7 +146,10 @@ export default function BoardPage({
   }, [notice])
 
   const title = board?.name || boardName || (boardId ? `Board ${boardId}` : 'Board')
-  const canDelete = canDeleteBoard(workspace?.role)
+  // Both come from the server's flags on the board. Until the board has
+  // loaded nothing is shown, so nothing is offered either.
+  const canEdit = canEditBoard(board)
+  const canDelete = canManageBoard(board)
 
   const handleDeleteBoard = async () => {
     if (!window.confirm(`Delete "${title}" and all of its columns and cards?`)) return
@@ -199,6 +202,7 @@ export default function BoardPage({
         onChangeColumnType={handleChangeColumnType}
         onShowColumn={toggleColumn}
         onMoveCard={moveCard}
+        readOnly={!canEdit}
       />
     )
   })()
@@ -226,11 +230,17 @@ export default function BoardPage({
             Offline
           </span>
         )}
+        {board && !canEdit && (
+          <span className="brd-view-only" role="status" title={REASONS.viewOnly}>
+            View only
+          </span>
+        )}
         {team && (
           <BoardMembers
             teamName={team.name}
             members={team.members}
             onAddPeople={canManage ? () => setAddingPeople(true) : undefined}
+            addPeopleDisabledReason={canManage ? undefined : REASONS.addPeople}
           />
         )}
       </PageHeader>
@@ -269,14 +279,16 @@ export default function BoardPage({
           <button className="ui-iconbtn" onClick={() => loadBoard(boardId)} aria-label="Refresh" title="Refresh">
             <RefreshIcon size={15} />
           </button>
-          {board && (
+          {board && canEdit && (
             <KanbanModeToggle board={board} columns={allColumns} onToggle={handleToggleKanban} />
           )}
           <DisplayMenu display={display} onChange={changeDisplay} />
-          <button className="ui-btn" onClick={() => setCreateColumnOpen(true)}>
-            <PlusIcon size={12} />
-            Column
-          </button>
+          {canEdit && (
+            <button className="ui-btn" onClick={() => setCreateColumnOpen(true)}>
+              <PlusIcon size={12} />
+              Column
+            </button>
+          )}
           {canDelete && (
             <button
               type="button"

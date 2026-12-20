@@ -14,10 +14,11 @@ import { useDismiss } from '../../hooks/useDismiss'
 const MAX_AVATARS = 4
 const AVATAR_SIZE = 22
 
-export default function BoardMembers({ teamName, members = [], onAddPeople }) {
+export default function BoardMembers({ teamName, members = [], onAddPeople, addPeopleDisabledReason }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef(null)
   const listId = useId()
+  const reasonId = useId()
   const close = useCallback(() => setOpen(false), [])
   useDismiss(rootRef, open, close)
 
@@ -66,6 +67,22 @@ export default function BoardMembers({ teamName, members = [], onAddPeople }) {
         </div>
       )}
 
+      {!onAddPeople && addPeopleDisabledReason && (
+        <>
+          <button
+            type="button"
+            className="ui-btn is-ghost"
+            aria-disabled="true"
+            onClick={e => e.preventDefault()}
+            title={addPeopleDisabledReason}
+            aria-describedby={reasonId}
+          >
+            <PlusIcon size={12} />
+            <span>Add people</span>
+          </button>
+          <span id={reasonId} className="sr-only">{addPeopleDisabledReason}</span>
+        </>
+      )}
       {onAddPeople && (
         <button type="button" className="ui-btn is-ghost" onClick={onAddPeople}>
           <PlusIcon size={12} />

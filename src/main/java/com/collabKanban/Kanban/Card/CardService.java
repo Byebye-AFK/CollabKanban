@@ -1,5 +1,6 @@
 package com.collabKanban.Kanban.Card;
 
+import com.collabKanban.Kanban.Access.AccessPolicy;
 import com.collabKanban.Kanban.Boards.Board;
 import com.collabKanban.Kanban.Boards.Colum;
 import com.collabKanban.Kanban.Boards.ColumRepo;
@@ -36,14 +37,16 @@ public class CardService {
     private final ColumRepo columRepo;
     private final UserRepo userRepo;
     private final WorkspaceAccess access;
+    private final AccessPolicy policy;
     private final ApplicationEventPublisher events;
 
     public CardService(CardRepo cardRepo, ColumRepo columRepo, UserRepo userRepo,
-                       WorkspaceAccess access, ApplicationEventPublisher events) {
+                       WorkspaceAccess access, AccessPolicy policy, ApplicationEventPublisher events) {
         this.cardRepo = cardRepo;
         this.columRepo = columRepo;
         this.userRepo = userRepo;
         this.access = access;
+        this.policy = policy;
         this.events = events;
     }
 
@@ -57,16 +60,19 @@ public class CardService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pick a column for the card");
         }
 
+        // Authorise first: someone who may not edit the board must not be able to queue on the column's row lock.
+        Colum found = columRepo.findById(req.getColumnId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Column not found"));
+        access.requireBoardEditor(found.getBoard());
         // Locking the column row (not the top card) serialises creates in the
         // same column, including the very first one, when there is no card to lock.
         Colum column = cardRepo.lockColumn(req.getColumnId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Column not found"));
-        access.requireBoardEditor(column.getBoard());
 
         Card card = new Card();
         card.setTitle(req.getTitle().trim());
         card.setDescription(req.getDescription());
-        card.setAssignedTo(findAssignee(req.getAssignedTo()));
+        card.setAssignedTo(findAssignee(req.getAssignedTo(), column.getBoard()));
         card.setColum(column);
         card.setPosition(req.getPosition() != null ? req.getPosition() : nextPosition(column));
 
@@ -81,12 +87,20 @@ public class CardService {
         return top.getPosition() + POSITION_STEP;
     }
 
-    private Users findAssignee(Long userId) {
+    // The assignee must be able to read the board (a manager of its workspace
+    // or on its team), otherwise a card could be assigned to someone who can
+    // never see it.
+    private Users findAssignee(Long userId, Board board) {
         if (userId == null) {
             return null;
         }
-        return userRepo.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Assigned user not found"));
+        // The caller was already authorised to edit this board. An unknown id gets the same answer as a
+        // person who cannot see the board, so ids cannot be probed for existence or names.
+        Users assignee = userRepo.findById(userId).orElse(null);
+        if (assignee == null || !policy.canReadBoard(assignee, board)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "That person can't be assigned on this board");
+        }
+        return assignee;
     }
 
     // ── Move ─────────────────────────────────────────────────

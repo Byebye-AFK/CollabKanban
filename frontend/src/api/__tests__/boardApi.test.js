@@ -33,11 +33,14 @@ describe('createBoard', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  test('rejects a missing team before calling the server', async () => {
-    const fetchMock = mockFetch({})
+  test('sends no teamId when no team is picked, so the server makes one', async () => {
+    const fetchMock = mockFetch({ boardId: 9, name: 'Sprint', teamId: 12, columns: [] })
 
-    await expect(createBoard({ name: 'Sprint', workspaceId: 7 })).rejects.toThrow('Pick a team for the board.')
-    expect(fetchMock).not.toHaveBeenCalled()
+    await createBoard({ name: 'Sprint', workspaceId: 7, teamId: null, position: 0 })
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body)
+    expect(body).toEqual({ name: 'Sprint', workspaceId: 7, position: 0 })
+    expect(body).not.toHaveProperty('teamId')
   })
 })
 

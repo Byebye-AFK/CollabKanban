@@ -2,7 +2,12 @@ package com.collabKanban.Kanban.UserSpace;
 
 import com.collabKanban.Kanban.DTO.CreateUserReq;
 import com.collabKanban.Kanban.DTO.UserAuthReq;
+import com.collabKanban.Kanban.Access.LeadershipService;
+import com.collabKanban.Kanban.Team.Team;
+import com.collabKanban.Kanban.Team.TeamMemberRepo;
+import com.collabKanban.Kanban.Team.TeamRepo;
 import com.collabKanban.Kanban.WorkSpace.WorkspaceAccess;
+import com.collabKanban.Kanban.WorkSpace.WorkspaceRepo;
 import com.collabKanban.Kanban.authentication.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +37,12 @@ class UserServiceTest {
     private AuthenticationManager manager;
     private JwtService jwtService;
     private WorkspaceAccess access;
+    private LeadershipService leadership;
+    private TeamRepo teamRepo;
+    private TeamMemberRepo teamMemberRepo;
+    private WorkspaceRepo workspaceRepo;
+    private com.collabKanban.Kanban.Card.CardRepo cardRepo;
+    private org.springframework.context.ApplicationEventPublisher events;
     private UserService service;
 
     @BeforeEach
@@ -40,7 +51,13 @@ class UserServiceTest {
         manager = mock(AuthenticationManager.class);
         jwtService = mock(JwtService.class);
         access = mock(WorkspaceAccess.class);
-        service = new UserService(userRepo, manager, jwtService, access);
+        leadership = mock(LeadershipService.class);
+        teamRepo = mock(TeamRepo.class);
+        teamMemberRepo = mock(TeamMemberRepo.class);
+        workspaceRepo = mock(WorkspaceRepo.class);
+        cardRepo = mock(com.collabKanban.Kanban.Card.CardRepo.class);
+        events = mock(org.springframework.context.ApplicationEventPublisher.class);
+        service = new UserService(userRepo, manager, jwtService, access, leadership, teamRepo, teamMemberRepo, workspaceRepo, cardRepo, events);
     }
 
     private static Users user(long id, String email) {
@@ -83,6 +100,68 @@ class UserServiceTest {
         verify(userRepo).delete(me);
         assertThat(res.getEmail()).isEqualTo("me@example.com");
         assertThat(res.getPassword()).isNull();
+    }
+
+    @Test
+    void deletionClearsReferencesRecountsTeamsAndTellsTheSocketGuard() {
+        Users me = user(1L, "me@example.com");
+        Team team = new Team();
+        team.setTeamId(5L);
+        when(access.currentUser()).thenReturn(me);
+        when(userRepo.findById(1L)).thenReturn(Optional.of(me));
+        when(leadership.guardAccountDeletion(me)).thenReturn(List.of());
+        when(teamMemberRepo.findTeamsOf(me)).thenReturn(List.of(team));
+
+        service.deleteUser(1L);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(leadership, workspaceRepo, teamMemberRepo, cardRepo,
+                userRepo, teamRepo, events);
+        order.verify(leadership).guardAccountDeletion(me);
+        order.verify(workspaceRepo).clearOwner(me);
+        order.verify(teamMemberRepo).clearAddedBy(me);
+        order.verify(cardRepo).clearAssignee(me);
+        order.verify(cardRepo).clearAssigner(me);
+        order.verify(userRepo).delete(me);
+        order.verify(teamRepo).recount(5L);
+        order.verify(events).publishEvent(new com.collabKanban.Kanban.Access.AccessChangedEvent(1L));
+    }
+
+    @Test
+    void aBoardlessTeamTheUserAloneBelongsToIsDeletedWithTheAccount() {
+        Users me = user(1L, "me@example.com");
+        Team alone = new Team();
+        alone.setTeamId(6L);
+        com.collabKanban.Kanban.WorkSpace.Workspace workspace = new com.collabKanban.Kanban.WorkSpace.Workspace();
+        workspace.getTeamsBworkspace().add(alone);
+        alone.setWorkspaces(workspace);
+        when(access.currentUser()).thenReturn(me);
+        when(userRepo.findById(1L)).thenReturn(Optional.of(me));
+        when(leadership.guardAccountDeletion(me)).thenReturn(List.of(6L));
+        when(teamMemberRepo.findTeamsOf(me)).thenReturn(List.of(alone));
+        when(teamRepo.findById(6L)).thenReturn(Optional.of(alone));
+
+        service.deleteUser(1L);
+
+        verify(teamRepo).delete(alone);
+        assertThat(workspace.getTeamsBworkspace()).isEmpty();
+        verify(teamRepo, never()).recount(6L);
+        verify(userRepo).delete(me);
+    }
+
+    @Test
+    void deletionIsRefusedWith409WhenTheUserIsTheOnlyLeaderOrManager() {
+        Users me = user(1L, "me@example.com");
+        when(access.currentUser()).thenReturn(me);
+        when(userRepo.findById(1L)).thenReturn(Optional.of(me));
+        org.mockito.Mockito.doThrow(new ResponseStatusException(HttpStatus.CONFLICT,
+                "You are the only Team Leader of: Core. Hand over before deleting your account."))
+                .when(leadership).guardAccountDeletion(me);
+
+        assertThatThrownBy(() -> service.deleteUser(1L))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(t -> assertThat(statusOf(t)).isEqualTo(HttpStatus.CONFLICT))
+                .hasMessageContaining("only Team Leader of: Core");
+        verify(userRepo, never()).delete(any());
     }
 
     @Test

@@ -15,6 +15,9 @@ const LANDED_MS = 700
  * a panel at the right, and holds the interaction state that spans
  * columns: which card is in flight (so every column opens its gaps) and
  * which card just landed (so it plays its settle animation once).
+ *
+ * `readOnly` is the view-only mode for people who may read the board but
+ * not change it: no dragging, no add or delete for cards and columns.
  */
 export default function KanbanBoard({
   board,
@@ -32,6 +35,7 @@ export default function KanbanBoard({
   onShowColumn,
   onChangeColumnType,
   onMoveCard,
+  readOnly = false,
 }) {
   const [drag, setDrag] = useState(null)
   const [landedCardId, setLandedCardId] = useState(null)
@@ -71,7 +75,7 @@ export default function KanbanBoard({
     [usage, board]
   )
 
-  const createModal = createColumnOpen && (
+  const createModal = !readOnly && createColumnOpen && (
     <CreateColumnModal onSubmit={onAddColumn} onClose={() => onCreateColumnOpen(false)} />
   )
 
@@ -81,12 +85,16 @@ export default function KanbanBoard({
         <span className="ui-state-icon"><BoardIcon size={18} /></span>
         <span className="ui-state-title">This board is empty</span>
         <span className="ui-state-desc">
-          Add your first column to start organising work — “Todo”, “In Progress”, whatever fits.
+          {readOnly
+            ? 'Nothing has been added to it yet.'
+            : 'Add your first column to start organising work — “Todo”, “In Progress”, whatever fits.'}
         </span>
-        <button className="ui-btn is-primary" onClick={() => onCreateColumnOpen(true)}>
-          <PlusIcon size={12} />
-          Create first column
-        </button>
+        {!readOnly && (
+          <button className="ui-btn is-primary" onClick={() => onCreateColumnOpen(true)}>
+            <PlusIcon size={12} />
+            Create first column
+          </button>
+        )}
         {createModal}
       </div>
     )
@@ -119,6 +127,7 @@ export default function KanbanBoard({
             onChangeColumnType={onChangeColumnType}
             kanbanWarning={warningFor(col)}
             onMoveCard={handleMoveCard}
+            readOnly={readOnly}
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
           />
@@ -127,7 +136,7 @@ export default function KanbanBoard({
         <HiddenColumns
           columns={hiddenColumns}
           onShow={onShowColumn}
-          onMoveCard={handleMoveCard}
+          onMoveCard={readOnly ? undefined : handleMoveCard}
           warningFor={warningFor}
         />
       </div>

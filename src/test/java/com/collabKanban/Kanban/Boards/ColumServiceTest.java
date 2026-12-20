@@ -70,6 +70,7 @@ class ColumServiceTest {
 
     @Test
     void createColumReturnsTheSavedId() {
+        when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
         when(boardRepo.lockBoard(1L)).thenReturn(Optional.of(board));
         when(columRepo.findTop(board)).thenReturn(column(9L, 3000L, board));
         saveAssignsId(77L);
@@ -88,6 +89,7 @@ class ColumServiceTest {
 
     @Test
     void createColumHonorsClientPosition() {
+        when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
         when(boardRepo.lockBoard(1L)).thenReturn(Optional.of(board));
         saveAssignsId(78L);
 
@@ -101,6 +103,7 @@ class ColumServiceTest {
 
     @Test
     void createColumUses1000ForAnEmptyBoard() {
+        when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
         when(boardRepo.lockBoard(1L)).thenReturn(Optional.of(board));
         when(columRepo.findTop(board)).thenReturn(null);
         saveAssignsId(79L);
@@ -113,12 +116,13 @@ class ColumServiceTest {
 
     @Test
     void createColumReturns404ForUnknownBoard() {
-        when(boardRepo.lockBoard(1L)).thenReturn(Optional.empty());
+        when(boardRepo.findById(1L)).thenReturn(Optional.empty());
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                 () -> service.createColum(columReq("Todo", 1L, null)));
 
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        verify(boardRepo, never()).lockBoard(any());
         verify(columRepo, never()).save(any());
         verifyNoInteractions(access);
     }
@@ -133,8 +137,8 @@ class ColumServiceTest {
     }
 
     @Test
-    void createColumPropagatesEditorDenial() {
-        when(boardRepo.lockBoard(1L)).thenReturn(Optional.of(board));
+    void createColumPropagatesEditorDenial_beforeAnyRowLockIsTaken() {
+        when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
         doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(access).requireBoardEditor(board);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
@@ -142,6 +146,7 @@ class ColumServiceTest {
 
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
         verify(columRepo, never()).save(any());
+        verify(boardRepo, never()).lockBoard(any());
     }
 
     @Test
@@ -191,6 +196,7 @@ class ColumServiceTest {
 
     @Test
     void createColumStoresTheChosenType() {
+        when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
         when(boardRepo.lockBoard(1L)).thenReturn(Optional.of(board));
         saveAssignsId(80L);
 

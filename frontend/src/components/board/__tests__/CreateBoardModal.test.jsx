@@ -10,13 +10,18 @@ const dan = { userId: 12, name: 'Dan Kite', email: 'dan@example.com' }
 const workspace = {
   workspaceId: 7,
   name: 'Backend Team',
-  role: 'OWNER',
+  isManager: true,
+  capabilities: { canCreateBoardWithNewTeam: false },
   people: [sara, dan],
   teams: [
-    { id: 3, name: 'Design', members: [sara] },
-    { id: 4, name: 'API', members: [] },
+    { id: 3, name: 'Design', members: [sara], capabilities: { canCreateBoard: true, canManageTeam: true } },
+    { id: 4, name: 'API', members: [], capabilities: { canCreateBoard: true, canManageTeam: true } },
   ],
 }
+
+const leaderOf = (id, name, members = []) => ({
+  id, name, members, capabilities: { canCreateBoard: true, canManageTeam: true },
+})
 
 const fill = async (name, team) => {
   await userEvent.type(screen.getByLabelText('Board name'), name)
@@ -90,18 +95,19 @@ describe('CreateBoardModal', () => {
   })
 
   test('hides the people list from members who cannot manage teams', async () => {
+    const noManage = { id: 4, name: 'API', members: [], capabilities: { canCreateBoard: true, canManageTeam: false } }
     render(
-      <CreateBoardModal workspace={{ ...workspace, role: 'MEMBER' }} onSubmit={vi.fn()} onClose={vi.fn()} />,
+      <CreateBoardModal workspace={{ ...workspace, teams: [noManage] }} onSubmit={vi.fn()} onClose={vi.fn()} />,
     )
 
     await fill('Sprint 25', 'API')
 
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
-    expect(screen.getByText(/Only workspace owners and admins/)).toBeInTheDocument()
+    expect(screen.getByText(/Only Team Leaders and workspace managers can add people/)).toBeInTheDocument()
   })
 
   test('says so when everyone is already on the team', async () => {
-    const full = { ...workspace, teams: [{ id: 3, name: 'Design', members: [sara, dan] }] }
+    const full = { ...workspace, teams: [leaderOf(3, 'Design', [sara, dan])] }
     render(<CreateBoardModal workspace={full} onSubmit={vi.fn()} onClose={vi.fn()} />)
 
     await fill('Sprint 25', 'Design')
@@ -114,8 +120,59 @@ describe('CreateBoardModal', () => {
       <CreateBoardModal workspace={{ ...workspace, teams: [] }} onSubmit={vi.fn()} onClose={vi.fn()} />,
     )
 
-    expect(screen.getByText(/has no teams yet/)).toBeInTheDocument()
+    expect(screen.getByText(/can't create boards in any team/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Create board' })).toBeDisabled()
+  })
+
+  test('lists only teams the server lets the caller create a board in', () => {
+    const teams = [
+      leaderOf(3, 'Design'),
+      { id: 4, name: 'API', members: [], capabilities: { canCreateBoard: false } },
+      { id: 5, name: 'Legacy', members: [] },
+    ]
+    render(<CreateBoardModal workspace={{ ...workspace, teams }} onSubmit={vi.fn()} onClose={vi.fn()} />)
+
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['Choose a team…', 'Design'])
+  })
+
+  test('offers no New team option without the capability', () => {
+    render(<CreateBoardModal workspace={workspace} onSubmit={vi.fn()} onClose={vi.fn()} />)
+
+    expect(screen.queryByRole('option', { name: /New team/ })).not.toBeInTheDocument()
+  })
+
+  describe('with canCreateBoardWithNewTeam', () => {
+    const managerWs = { ...workspace, capabilities: { canCreateBoardWithNewTeam: true } }
+
+    test('offers a New team option after the real teams', () => {
+      render(<CreateBoardModal workspace={managerWs} onSubmit={vi.fn()} onClose={vi.fn()} />)
+
+      const names = screen.getAllByRole('option').map(o => o.textContent)
+      expect(names[0]).toBe('Choose a team…')
+      expect(names.at(-1)).toMatch(/^New team/)
+    })
+
+    test('sends no team id when New team is picked', async () => {
+      const onSubmit = vi.fn().mockResolvedValue({ failed: [] })
+      render(<CreateBoardModal workspace={managerWs} onSubmit={onSubmit} onClose={vi.fn()} />)
+
+      await userEvent.type(screen.getByLabelText('Board name'), 'Solo')
+      await userEvent.selectOptions(screen.getByLabelText('Team'), screen.getByRole('option', { name: /New team/ }))
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Create board' }))
+
+      expect(onSubmit).toHaveBeenCalledWith({ name: 'Solo', teamId: null, userIds: [] })
+    })
+
+    test('works even when the workspace has no creatable teams', async () => {
+      const onSubmit = vi.fn().mockResolvedValue({ failed: [] })
+      render(<CreateBoardModal workspace={{ ...managerWs, teams: [] }} onSubmit={onSubmit} onClose={vi.fn()} />)
+
+      await userEvent.type(screen.getByLabelText('Board name'), 'Solo')
+      await userEvent.selectOptions(screen.getByLabelText('Team'), screen.getByRole('option', { name: /New team/ }))
+
+      expect(screen.getByRole('button', { name: 'Create board' })).toBeEnabled()
+    })
   })
 
   test('shows the server message and stays open when creation fails', async () => {

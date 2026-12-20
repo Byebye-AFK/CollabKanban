@@ -6,6 +6,9 @@ import userEvent from '@testing-library/user-event'
 const getDashboard = vi.fn()
 const addTeamMembers = vi.fn()
 const createTeam = vi.fn()
+const changeMemberRole = vi.fn()
+const removeTeamMember = vi.fn()
+const deleteTeam = vi.fn()
 
 vi.mock('../../api/dashboardApi', async (importOriginal) => {
   const actual = await importOriginal()
@@ -18,6 +21,9 @@ vi.mock('../../api/teamsApi', async (importOriginal) => {
     ...actual,
     addTeamMembers: (...a) => addTeamMembers(...a),
     createTeam: (...a) => createTeam(...a),
+    changeMemberRole: (...a) => changeMemberRole(...a),
+    removeTeamMember: (...a) => removeTeamMember(...a),
+    deleteTeam: (...a) => deleteTeam(...a),
   }
 })
 
@@ -26,11 +32,12 @@ import TeamsPage from '../TeamsPage'
 const workspace = {
   workspaceId: 1,
   name: 'Product Core',
-  role: 'OWNER',
+  isManager: true,
+  capabilities: { canCreateTeam: true },
   members: ['Sara Nolan'],
   teams: [
-    { id: 't1', name: 'Design', memberCount: 4 },
-    { id: 't2', name: 'Backend', memberCount: 6 },
+    { id: 't1', name: 'Design', memberCount: 4, myRole: null, capabilities: { canManageTeam: true, canDelete: true }, members: [] },
+    { id: 't2', name: 'Backend', memberCount: 6, myRole: null, capabilities: { canManageTeam: true, canDelete: true }, members: [] },
   ],
   boards: [],
 }
@@ -39,6 +46,9 @@ beforeEach(() => {
   getDashboard.mockReset()
   addTeamMembers.mockReset()
   createTeam.mockReset()
+  changeMemberRole.mockReset()
+  removeTeamMember.mockReset()
+  deleteTeam.mockReset()
 })
 
 describe('TeamsPage', () => {
@@ -156,29 +166,29 @@ describe('TeamsPage', () => {
 
   describe('adding members', () => {
     const dan = { userId: 12, name: 'Dan Kite', email: 'dan@example.com' }
-    const managed = (role = 'OWNER') => ({
+    const managed = (canManageTeam = true) => ({
       ...workspace,
-      role,
       people: [dan],
-      teams: [{ id: 3, name: 'Design', memberCount: 0, members: [] }],
+      teams: [{ id: 3, name: 'Design', memberCount: 0, members: [], capabilities: { canManageTeam } }],
     })
 
-    test('offers add members to owners and admins', async () => {
-      getDashboard.mockResolvedValue({ workspaces: [managed('ADMIN')], stats: {} })
+    test('offers add members when the team says it can be managed', async () => {
+      getDashboard.mockResolvedValue({ workspaces: [managed(true)], stats: {} })
       render(<TeamsPage user={{ name: 'Swathesh' }} />)
 
-      expect(await screen.findByRole('button', { name: 'Add members to Design' })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'Add members to Design' })).toBeEnabled()
     })
 
-    test('hides it from plain members', async () => {
-      getDashboard.mockResolvedValue({ workspaces: [managed('MEMBER')], stats: {} })
+    test('shows it disabled, with the reason, when it cannot', async () => {
+      getDashboard.mockResolvedValue({ workspaces: [managed(false)], stats: {} })
       render(<TeamsPage user={{ name: 'Swathesh' }} />)
-      await screen.findByRole('heading', { name: 'Design' })
 
-      expect(screen.queryByRole('button', { name: /Add members/ })).not.toBeInTheDocument()
+      const add = await screen.findByRole('button', { name: 'Add members to Design' })
+      expect(add).toHaveAttribute('aria-disabled', 'true')
+      expect(add).toHaveAccessibleDescription('Only Team Leaders and workspace managers can add people')
     })
 
-    test('adds the picked people, reloads the teams and confirms', async () => {
+    test('adds the picked people with the chosen role, reloads and confirms', async () => {
       getDashboard.mockResolvedValue({ workspaces: [managed()], stats: {} })
       addTeamMembers.mockResolvedValue({ added: [12], failed: [] })
       render(<TeamsPage user={{ name: 'Swathesh' }} />)
@@ -187,27 +197,45 @@ describe('TeamsPage', () => {
       await userEvent.click(screen.getByRole('checkbox', { name: /Dan Kite/ }))
       await userEvent.click(screen.getByRole('button', { name: 'Add 1 member' }))
 
-      expect(addTeamMembers).toHaveBeenCalledWith(3, [12])
+      expect(addTeamMembers).toHaveBeenCalledWith(3, [12], 'MEMBER')
       expect(await screen.findByText('Added 1 member to Design')).toBeInTheDocument()
       expect(getDashboard).toHaveBeenCalledTimes(2)
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
+
+    test('sends the role picked in the dialog', async () => {
+      getDashboard.mockResolvedValue({ workspaces: [managed()], stats: {} })
+      addTeamMembers.mockResolvedValue({ added: [12], failed: [] })
+      render(<TeamsPage user={{ name: 'Swathesh' }} />)
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Add members to Design' }))
+      await userEvent.selectOptions(screen.getByLabelText('Role for the people you add'), 'Can manage')
+      await userEvent.click(screen.getByRole('checkbox', { name: /Dan Kite/ }))
+      await userEvent.click(screen.getByRole('button', { name: 'Add 1 member' }))
+
+      expect(addTeamMembers).toHaveBeenCalledWith(3, [12], 'TEAM_LEADER')
+    })
   })
 
   describe('creating teams', () => {
-    test('offers new team to owners and admins', async () => {
+    test('offers new team to workspace managers', async () => {
       getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
       render(<TeamsPage user={{ name: 'Swathesh' }} />)
 
-      expect(await screen.findByRole('button', { name: 'New team' })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'New team' })).toBeEnabled()
     })
 
-    test('hides it when the user manages no workspace', async () => {
-      getDashboard.mockResolvedValue({ workspaces: [{ ...workspace, role: 'MEMBER' }], stats: {} })
+    test('shows it disabled with the reason when no workspace allows it', async () => {
+      getDashboard.mockResolvedValue({
+        workspaces: [{ ...workspace, isManager: false, capabilities: {} }],
+        stats: {},
+      })
       render(<TeamsPage user={{ name: 'Swathesh' }} />)
       await screen.findByRole('heading', { name: 'Design' })
 
-      expect(screen.queryByRole('button', { name: 'New team' })).not.toBeInTheDocument()
+      const button = screen.getByRole('button', { name: 'New team' })
+      expect(button).toBeDisabled()
+      expect(button).toHaveAccessibleDescription('Only workspace managers can create teams')
     })
 
     test('creates the team, reloads the teams and confirms', async () => {
@@ -223,6 +251,200 @@ describe('TeamsPage', () => {
       expect(await screen.findByText('Created QA in Product Core')).toBeInTheDocument()
       expect(getDashboard).toHaveBeenCalledTimes(2)
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('managing people', () => {
+    const sara = { userId: 11, name: 'Sara Nolan', email: 'sara@example.com', role: 'TEAM_LEADER' }
+    const dan = { userId: 12, name: 'Dan Kite', email: 'dan@example.com', role: 'MEMBER' }
+    const team = (caps = {}, myRole = 'TEAM_LEADER') => ({
+      id: 3,
+      name: 'Design',
+      memberCount: 2,
+      members: [sara, dan],
+      myRole,
+      capabilities: { canManageTeam: true, canDelete: false, ...caps },
+    })
+    const ws = (t, extra = {}) => ({ ...workspace, isManager: false, capabilities: {}, teams: [t], ...extra })
+    const me = { name: 'sara', email: 'Sara@Example.com' }
+
+    const openPeople = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'People in Design' }))
+      return screen.getByRole('dialog', { name: 'People in Design' })
+    }
+
+    test('changes a member\'s role with PUT and reloads', async () => {
+      getDashboard.mockResolvedValue({ workspaces: [ws(team())], stats: {} })
+      changeMemberRole.mockResolvedValue({})
+      render(<TeamsPage user={me} />)
+      const dialog = await openPeople()
+
+      await userEvent.selectOptions(within(dialog).getByLabelText('Role for Dan Kite'), 'Can view')
+
+      expect(changeMemberRole).toHaveBeenCalledWith(3, 12, 'VIEWER')
+      await waitFor(() => expect(getDashboard).toHaveBeenCalledTimes(2))
+    })
+
+    test('shows the member\'s current role as a label', async () => {
+      getDashboard.mockResolvedValue({ workspaces: [ws(team())], stats: {} })
+      render(<TeamsPage user={me} />)
+      const dialog = await openPeople()
+
+      expect(within(dialog).getByLabelText('Role for Sara Nolan')).toHaveDisplayValue('Can manage')
+      expect(within(dialog).getByLabelText('Role for Dan Kite')).toHaveDisplayValue('Can edit')
+    })
+
+    test('shows the server\'s 409 message inline when the last leader is demoted', async () => {
+      const message = 'A team needs at least one Team Leader. Make someone else Team Leader first.'
+      getDashboard.mockResolvedValue({ workspaces: [ws(team())], stats: {} })
+      changeMemberRole.mockRejectedValue(new Error(message))
+      render(<TeamsPage user={me} />)
+      const dialog = await openPeople()
+
+      await userEvent.selectOptions(within(dialog).getByLabelText('Role for Sara Nolan'), 'Can edit')
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(message)
+      expect(getDashboard).toHaveBeenCalledTimes(1)
+    })
+
+    test('removes someone else with DELETE /team/removeMember', async () => {
+      getDashboard.mockResolvedValue({ workspaces: [ws(team())], stats: {} })
+      removeTeamMember.mockResolvedValue({})
+      render(<TeamsPage user={me} />)
+      const dialog = await openPeople()
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Remove Dan Kite' }))
+
+      expect(removeTeamMember).toHaveBeenCalledWith(3, 12)
+      await waitFor(() => expect(getDashboard).toHaveBeenCalledTimes(2))
+    })
+
+    test('offers Leave team on your own row, matched by email, instead of Remove', async () => {
+      getDashboard.mockResolvedValue({ workspaces: [ws(team())], stats: {} })
+      removeTeamMember.mockResolvedValue({})
+      render(<TeamsPage user={me} />)
+      const dialog = await openPeople()
+
+      expect(within(dialog).queryByRole('button', { name: 'Remove Sara Nolan' })).not.toBeInTheDocument()
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Leave team' }))
+
+      expect(removeTeamMember).toHaveBeenCalledWith(3, 11)
+      expect(await screen.findByText('You left Design')).toBeInTheDocument()
+    })
+
+    test('finds yourself by the workspace\'s me, even with a different token email', async () => {
+      getDashboard.mockResolvedValue({ workspaces: [ws(team(), { me: { userId: 12, name: 'Dan Kite', email: 'dan@example.com' } })], stats: {} })
+      render(<TeamsPage user={{ email: 'someone-else@example.com' }} />)
+      const dialog = await openPeople()
+
+      expect(within(dialog).getByText('Dan Kite (you)')).toBeInTheDocument()
+    })
+
+    test('a failed reload after a successful change keeps the page and says so', async () => {
+      getDashboard
+        .mockResolvedValueOnce({ workspaces: [ws(team())], stats: {} })
+        .mockRejectedValueOnce(new Error('network'))
+      removeTeamMember.mockResolvedValue({})
+      render(<TeamsPage user={me} />)
+      const dialog = await openPeople()
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Remove Dan Kite' }))
+
+      expect(await screen.findByText(/could not be refreshed/)).toBeInTheDocument()
+      expect(screen.queryByText(/Couldn't load your teams/)).not.toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Design' })).toBeInTheDocument()
+    })
+
+    test('shows a leave error inline', async () => {
+      getDashboard.mockResolvedValue({ workspaces: [ws(team())], stats: {} })
+      removeTeamMember.mockRejectedValue(new Error('A team needs at least one Team Leader. Make someone else Team Leader first.'))
+      render(<TeamsPage user={me} />)
+      const dialog = await openPeople()
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Leave team' }))
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(/at least one Team Leader/)
+    })
+
+    test('a plain member sees disabled controls with their reasons, but can still leave', async () => {
+      const t = team({ canManageTeam: false }, 'MEMBER')
+      getDashboard.mockResolvedValue({ workspaces: [ws(t)], stats: {} })
+      render(<TeamsPage user={{ email: 'dan@example.com' }} />)
+      const dialog = await openPeople()
+
+      const select = within(dialog).getByLabelText('Role for Sara Nolan')
+      expect(select).toBeDisabled()
+      expect(select).toHaveAccessibleDescription('Only Team Leaders and workspace managers can change roles')
+      const remove = within(dialog).getByRole('button', { name: 'Remove Sara Nolan' })
+      expect(remove).toHaveAttribute('aria-disabled', 'true')
+      expect(remove).toHaveAccessibleDescription('Only Team Leaders and workspace managers can remove people')
+      expect(within(dialog).getByRole('button', { name: 'Leave team' })).toBeEnabled()
+    })
+
+    test('delete team is disabled with its reason for non-managers', async () => {
+      getDashboard.mockResolvedValue({ workspaces: [ws(team())], stats: {} })
+      render(<TeamsPage user={me} />)
+      const dialog = await openPeople()
+
+      const del = within(dialog).getByRole('button', { name: 'Delete team' })
+      expect(del).toHaveAttribute('aria-disabled', 'true')
+      expect(del).toHaveAccessibleDescription('Only workspace managers can delete this team')
+    })
+
+    describe('deleting a team', () => {
+      const managerWs = () => ws(team({ canDelete: true }), { isManager: true })
+
+      const openDelete = async () => {
+        const people = await openPeople()
+        await userEvent.click(within(people).getByRole('button', { name: 'Delete team' }))
+        return screen.getByRole('dialog', { name: 'Delete Design' })
+      }
+
+      test('keeps the button disabled until the exact name is typed', async () => {
+        getDashboard.mockResolvedValue({ workspaces: [managerWs()], stats: {} })
+        render(<TeamsPage user={me} />)
+        const dialog = await openDelete()
+        const confirm = within(dialog).getByRole('button', { name: 'Delete team' })
+        const input = within(dialog).getByLabelText(/Type Design to confirm/)
+
+        expect(confirm).toBeDisabled()
+        await userEvent.type(input, 'design')
+        expect(confirm).toBeDisabled()
+        await userEvent.clear(input)
+        await userEvent.type(input, 'Design ')
+        expect(confirm).toBeDisabled()
+        await userEvent.clear(input)
+        await userEvent.type(input, 'Design')
+        expect(confirm).toBeEnabled()
+      })
+
+      test('deletes with the typed name, reloads and confirms', async () => {
+        getDashboard.mockResolvedValue({ workspaces: [managerWs()], stats: {} })
+        deleteTeam.mockResolvedValue({})
+        render(<TeamsPage user={me} />)
+        const dialog = await openDelete()
+
+        await userEvent.type(within(dialog).getByLabelText(/Type Design to confirm/), 'Design')
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Delete team' }))
+
+        expect(deleteTeam).toHaveBeenCalledWith(3, 'Design')
+        expect(await screen.findByText('Deleted Design')).toBeInTheDocument()
+        await waitFor(() => expect(getDashboard).toHaveBeenCalledTimes(2))
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      })
+
+      test('shows the server error and stays open', async () => {
+        getDashboard.mockResolvedValue({ workspaces: [managerWs()], stats: {} })
+        deleteTeam.mockRejectedValue(new Error('Type the team name to confirm'))
+        render(<TeamsPage user={me} />)
+        const dialog = await openDelete()
+
+        await userEvent.type(within(dialog).getByLabelText(/Type Design to confirm/), 'Design')
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Delete team' }))
+
+        expect(await within(dialog).findByRole('alert')).toHaveTextContent('Type the team name to confirm')
+        expect(screen.getByRole('dialog', { name: 'Delete Design' })).toBeInTheDocument()
+      })
     })
   })
 })

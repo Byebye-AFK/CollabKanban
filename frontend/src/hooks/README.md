@@ -91,7 +91,7 @@ The hooks stay thin. REST, socket, and derivation logic lives in
   `workspace` reference is passed in, they are dropped without running an
   effect. [useBoardTeam.js:useBoardTeam]
 - **Who can manage a team.** `canManage` is true only if a team was resolved
-  and `canManageTeam(workspace.role)` returns true.
+  and `canManageTeam(team)` (the team's `capabilities.canManageTeam` flag) is true.
   [useBoardTeam.js:useBoardTeam, api/teamsApi.js:canManageTeam]
 - **Only confirmed members are added.** `addMembers` adds to local state only
   the people whose ids appear in `result.added`, taken from

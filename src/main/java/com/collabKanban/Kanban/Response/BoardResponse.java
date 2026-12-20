@@ -1,5 +1,6 @@
 package com.collabKanban.Kanban.Response;
 
+import com.collabKanban.Kanban.Team.TeamRole;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -9,6 +10,13 @@ import java.util.List;
 @Setter
 public class BoardResponse {
     private Long teamId;
+    private String teamName;
+    // The caller's role on the board's team (null for a manager who is not on it).
+    private TeamRole myRole;
+    // Boxed so the JSON names are exactly isManager / canEdit / canManage.
+    private Boolean isManager;
+    private Boolean canEdit;
+    private Boolean canManage;
     private Long boardId;
     private Long position;
     private String name;

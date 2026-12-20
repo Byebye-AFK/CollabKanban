@@ -1,7 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import Modal from '../ui/Modal'
 import PeoplePicker, { toggled } from '../teams/PeoplePicker'
-import { availableMembers, canManageTeam } from '../../api/teamsApi'
+import { availableMembers } from '../../api/teamsApi'
+import {
+  canManageTeam,
+  canCreateBoardWithNewTeam,
+  teamsWhereBoardCanBeCreated,
+  REASONS,
+} from '../../api/capabilities'
+
+/** Option value for "make a team named after the board". Not a real id. */
+const NEW_TEAM = '__new__'
 
 /**
  * Name a new board, pick the team it belongs to and, optionally, the
@@ -9,7 +18,11 @@ import { availableMembers, canManageTeam } from '../../api/teamsApi'
  *
  * The backend has no board membership: a board's people are its team's
  * members. So "people on this board" means adding them to the team, and
- * only roles that may manage teams are offered the list.
+ * only those who may manage that team are offered the list.
+ *
+ * The picker lists only teams the server says the caller may create a
+ * board in, plus "New team" when the workspace allows it. Choosing it
+ * sends no teamId: the server creates a team named after the board.
  *
  * Teams and people both come from /workspace/mine, so nothing is
  * fetched here. `onSubmit({name, teamId, userIds})` resolves to
@@ -31,7 +44,7 @@ function submitLabel(submitting, isCreated) {
 function PeopleSection({ workspace, team, canAddPeople, candidates, selected, onToggle }) {
   if (!team) return null
   if (!canAddPeople) {
-    return <p className="ui-hint">Only workspace owners and admins can add people to {team.name}.</p>
+    return <p className="ui-hint">{REASONS.addPeople} to {team.name}.</p>
   }
   return (
     <div className="ui-field">
@@ -46,8 +59,8 @@ function PeopleSection({ workspace, team, canAddPeople, candidates, selected, on
 }
 
 export default function CreateBoardModal({ workspace, onSubmit, onClose }) {
-  const teams = workspace.teams ?? []
-  const canAddPeople = canManageTeam(workspace.role)
+  const teams = teamsWhereBoardCanBeCreated(workspace)
+  const allowNewTeam = canCreateBoardWithNewTeam(workspace)
   const [name, setName] = useState('')
   const [teamId, setTeamId] = useState('')
   const [selected, setSelected] = useState(() => new Set())
@@ -57,14 +70,16 @@ export default function CreateBoardModal({ workspace, onSubmit, onClose }) {
   const nameRef = useRef(null)
 
   // Option values are strings; ids are compared as strings throughout.
+  const wantsNewTeam = teamId === NEW_TEAM
   const team = teams.find(t => String(t.id) === teamId)
+  const canAddPeople = canManageTeam(team)
   const candidates = useMemo(
     () => (team ? availableMembers({ members: team.members, workspacePeople: workspace.people }) : []),
     [team, workspace.people],
   )
 
   const isCreated = openCreated != null
-  const canSubmit = isCreated || (name.trim().length > 0 && team != null && !submitting)
+  const canSubmit = isCreated || (name.trim().length > 0 && (team != null || wantsNewTeam) && !submitting)
 
   useEffect(() => { nameRef.current?.focus() }, [])
 
@@ -77,7 +92,11 @@ export default function CreateBoardModal({ workspace, onSubmit, onClose }) {
       ? candidates.filter(p => selected.has(p.userId)).map(p => p.userId)
       : []
     try {
-      const result = await onSubmit({ name: name.trim(), teamId: team.id, userIds })
+      const result = await onSubmit({
+        name: name.trim(),
+        ...(wantsNewTeam ? { teamId: null } : { teamId: team.id }),
+        userIds,
+      })
       if (!result?.failed?.length) return onClose()
       setOpenCreated(() => result.open)
       setErrors(['The board was created, but these people were not added:',
@@ -103,6 +122,7 @@ export default function CreateBoardModal({ workspace, onSubmit, onClose }) {
       title="Create a board"
       kicker={workspace.name}
       onClose={onClose}
+      busy={submitting}
       footer={
         <>
           <button type="button" className="ui-btn is-ghost" onClick={onClose}>
@@ -126,9 +146,10 @@ export default function CreateBoardModal({ workspace, onSubmit, onClose }) {
         />
       </label>
 
-      {teams.length === 0 ? (
+      {teams.length === 0 && !allowNewTeam ? (
         <p className="ui-hint">
-          {workspace.name} has no teams yet. Create one from the Teams page first.
+          You can't create boards in any team of {workspace.name}. {REASONS.newTeam}, and
+          only a team's Team Leaders can create boards in it.
         </p>
       ) : (
         <label className="ui-field">
@@ -143,6 +164,7 @@ export default function CreateBoardModal({ workspace, onSubmit, onClose }) {
             {teams.map(t => (
               <option key={t.id} value={String(t.id)}>{t.name}</option>
             ))}
+            {allowNewTeam && <option value={NEW_TEAM}>New team (named after the board)</option>}
           </select>
         </label>
       )}

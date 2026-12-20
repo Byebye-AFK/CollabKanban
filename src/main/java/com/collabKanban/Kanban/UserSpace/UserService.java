@@ -1,11 +1,22 @@
 package com.collabKanban.Kanban.UserSpace;
 
+import com.collabKanban.Kanban.Access.AccessChangedEvent;
+import com.collabKanban.Kanban.Access.LeadershipService;
+import com.collabKanban.Kanban.Card.CardRepo;
+import com.collabKanban.Kanban.WorkSpace.Workspace;
 import com.collabKanban.Kanban.DTO.CreateUserReq;
 import com.collabKanban.Kanban.DTO.UserAuthReq;
+import com.collabKanban.Kanban.Team.Team;
+import com.collabKanban.Kanban.Team.TeamMemberRepo;
+import com.collabKanban.Kanban.Team.TeamRepo;
 import com.collabKanban.Kanban.WorkSpace.WorkspaceAccess;
+import com.collabKanban.Kanban.WorkSpace.WorkspaceRepo;
 import com.collabKanban.Kanban.authentication.JwtService;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -16,10 +27,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Objects;
 
 @Service
 public class UserService {
+
+    private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
     private static final int BCRYPT_STRENGTH = 12;
     private static final String BEARER_PREFIX = "Bearer ";
@@ -28,14 +42,28 @@ public class UserService {
     private final AuthenticationManager manager;
     private final JwtService jwtService;
     private final WorkspaceAccess access;
+    private final LeadershipService leadership;
+    private final TeamRepo teamRepo;
+    private final TeamMemberRepo teamMemberRepo;
+    private final WorkspaceRepo workspaceRepo;
+    private final CardRepo cardRepo;
+    private final ApplicationEventPublisher events;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(BCRYPT_STRENGTH);
 
     public UserService(UserRepo userRepo, AuthenticationManager manager,
-                       JwtService jwtService, WorkspaceAccess access) {
+                       JwtService jwtService, WorkspaceAccess access, LeadershipService leadership,
+                       TeamRepo teamRepo, TeamMemberRepo teamMemberRepo, WorkspaceRepo workspaceRepo, CardRepo cardRepo,
+                       ApplicationEventPublisher events) {
         this.userRepo = userRepo;
         this.manager = manager;
         this.jwtService = jwtService;
         this.access = access;
+        this.leadership = leadership;
+        this.teamRepo = teamRepo;
+        this.teamMemberRepo = teamMemberRepo;
+        this.workspaceRepo = workspaceRepo;
+        this.cardRepo = cardRepo;
+        this.events = events;
     }
 
     // ── Signup ──────────────────────────────────────────────────────
@@ -70,7 +98,12 @@ public class UserService {
 
     // ── Delete account ─────────────────────────────────────────────
     // Ownership is checked before existence, so a caller cannot probe which
-    // ids exist by deleting other people's accounts.
+    // ids exist by deleting other people's accounts. Someone who is the only
+    // Team Leader of a team, or the only manager of a workspace, must hand
+    // over first (409): LeadershipService locks those rows and refuses. The
+    // database nulls workspace.owner_id and team_members.added_by_id that
+    // point at the deleted account (FK ON DELETE SET NULL); the user's own
+    // memberships cascade, and the counts of the teams they leave are recomputed.
     @Transactional
     public CreateUserReq deleteUser(Long userId) {
         Users caller = access.currentUser();
@@ -85,7 +118,38 @@ public class UserService {
         response.setName(user.getName());
         response.setEmail(user.getEmail());
 
-        userRepo.delete(user);
+        // 409 if they are the only leader/manager of something that matters; a boardless team they alone
+        // belong to is returned instead, and goes with the account.
+        List<Long> emptyTeamIds = leadership.guardAccountDeletion(user);
+        List<Long> leavingIds = teamMemberRepo.findTeamsOf(user).stream()
+                .map(Team::getTeamId)
+                .filter(id -> !emptyTeamIds.contains(id))
+                .toList();
+
+        // The bulk updates clear the session, so everything is read again afterwards.
+        workspaceRepo.clearOwner(user);
+        teamMemberRepo.clearAddedBy(user);
+        cardRepo.clearAssignee(user);
+        cardRepo.clearAssigner(user);
+        for (Long teamId : emptyTeamIds) {
+            teamRepo.findById(teamId).ifPresent(team -> {
+                Workspace workspace = team.getWorkspaces();
+                if (workspace != null && workspace.getTeamsBworkspace() != null) {
+                    workspace.getTeamsBworkspace().remove(team);
+                }
+                teamRepo.delete(team);
+            });
+        }
+        teamRepo.flush();
+        Users fresh = userRepo.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+        userRepo.delete(fresh);
+        userRepo.flush();
+        for (Long teamId : leavingIds) {
+            teamRepo.recount(teamId);
+        }
+        events.publishEvent(new AccessChangedEvent(userId));
+        log.info("account_deleted user={} teams_left={} teams_deleted={}", userId, leavingIds.size(), emptyTeamIds.size());
         return response;
     }
 

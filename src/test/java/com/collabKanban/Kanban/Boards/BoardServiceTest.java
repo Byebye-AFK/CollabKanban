@@ -2,7 +2,12 @@ package com.collabKanban.Kanban.Boards;
 
 import com.collabKanban.Kanban.DTO.CreateBoardReq;
 import com.collabKanban.Kanban.DTO.KanbanModeReq;
+import com.collabKanban.Kanban.Access.AccessPolicy;
+import com.collabKanban.Kanban.Team.TeamMemberRepo;
 import com.collabKanban.Kanban.Team.TeamMembers;
+import com.collabKanban.Kanban.Team.TeamRole;
+import com.collabKanban.Kanban.UserSpace.Users;
+import org.mockito.ArgumentCaptor;
 import com.collabKanban.Kanban.Response.BoardResponse;
 import com.collabKanban.Kanban.Response.CardResponse;
 import com.collabKanban.Kanban.Response.ColumResponse;
@@ -35,6 +40,8 @@ class BoardServiceTest {
     @Mock WorkspaceRepo workspaceRepo;
     @Mock BoardRepo boardRepo;
     @Mock TeamRepo teamRepo;
+    @Mock TeamMemberRepo teamMemberRepo;
+    @Mock AccessPolicy policy;
     @Mock WorkspaceAccess access;
     @Mock ApplicationEventPublisher events;
 
@@ -42,7 +49,7 @@ class BoardServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new BoardService(workspaceRepo, boardRepo, teamRepo, access, events);
+        service = new BoardService(workspaceRepo, boardRepo, teamRepo, teamMemberRepo, access, policy, events);
     }
 
     private static CreateBoardReq boardReq(String name, Long workspaceId, Long teamId) {
@@ -103,9 +110,10 @@ class BoardServiceTest {
         Colum column = column(10L, 1000L, board, card(100L, 1000L, null), card(101L, 2000L, user(7L)));
         board.setColumns(new ArrayList<>(List.of(column)));
 
-        BoardResponse response = service.toResponse(board);
+        BoardResponse response = service.toResponse(board, false, null);
 
         assertNull(response.getTeamId());
+        assertNull(response.getTeamName());
         assertEquals("Board 1", response.getName());
         List<CardResponse> cards = response.getColumns().get(0).getCards();
         assertNull(cards.get(0).getAssignedTo());
@@ -161,26 +169,101 @@ class BoardServiceTest {
         verifyNoInteractions(workspaceRepo, boardRepo);
     }
 
-    @Test
-    void createBoardRequiresEditorAndReturnsSavedBoardWithEmptyColumns() {
-        Workspace workspace = workspace(5L);
-        Team team = team(8L, workspace(5L));
-        when(workspaceRepo.findById(5L)).thenReturn(Optional.of(workspace));
-        when(teamRepo.findById(8L)).thenReturn(Optional.of(team));
+    private void savingAssignsId() {
         when(boardRepo.save(any(Board.class))).thenAnswer(inv -> {
             Board saved = inv.getArgument(0);
             saved.setBoardId(42L);
             return saved;
         });
+    }
+
+    @Test
+    void teamLeaderCreatesABoardInTheirTeam() {
+        Workspace workspace = workspace(5L);
+        Team team = team(8L, workspace(5L));
+        Users leader = user(7L);
+        when(workspaceRepo.findById(5L)).thenReturn(Optional.of(workspace));
+        when(teamRepo.findById(8L)).thenReturn(Optional.of(team));
+        when(access.currentUser()).thenReturn(leader);
+        when(policy.teamRole(leader, team)).thenReturn(TeamRole.TEAM_LEADER);
+        savingAssignsId();
 
         BoardResponse response = service.createBoard(boardReq(" Roadmap ", 5L, 8L));
 
-        verify(access).requireRole(workspace, WorkspaceAccess.EDITORS);
+        verify(access).requireCanCreateBoardIn(team);
+        verify(teamRepo, never()).save(any());
         assertEquals(42L, response.getBoardId());
         assertEquals("Roadmap", response.getName());
         assertEquals(8L, response.getTeamId());
+        assertEquals("Team 8", response.getTeamName());
+        assertEquals(TeamRole.TEAM_LEADER, response.getMyRole());
+        assertTrue(response.getCanManage());
         assertEquals(3L, response.getPosition());
         assertTrue(response.getColumns().isEmpty());
+    }
+
+    @Test
+    void plainMemberCannotCreateABoardInTheTeam() {
+        Workspace workspace = workspace(5L);
+        Team team = team(8L, workspace(5L));
+        when(workspaceRepo.findById(5L)).thenReturn(Optional.of(workspace));
+        when(teamRepo.findById(8L)).thenReturn(Optional.of(team));
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Only this team's Team Leaders can create boards in it"))
+                .when(access).requireCanCreateBoardIn(team);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.createBoard(boardReq("Roadmap", 5L, 8L)));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verify(boardRepo, never()).save(any());
+    }
+
+    @Test
+    void managerWithNoTeamPickedCreatesATeamNamedAfterTheBoardAndLeadsIt() {
+        Workspace workspace = workspace(5L);
+        Users manager = user(7L);
+        when(workspaceRepo.findById(5L)).thenReturn(Optional.of(workspace));
+        when(access.currentUser()).thenReturn(manager);
+        when(teamRepo.save(any(Team.class))).thenAnswer(inv -> {
+            Team saved = inv.getArgument(0);
+            saved.setTeamId(77L);
+            return saved;
+        });
+        savingAssignsId();
+
+        BoardResponse response = service.createBoard(boardReq(" Roadmap ", 5L, null));
+
+        verify(access).requireCanCreateBoardWithNewTeam(workspace);
+        ArgumentCaptor<Team> team = ArgumentCaptor.forClass(Team.class);
+        verify(teamRepo).save(team.capture());
+        assertEquals("Roadmap", team.getValue().getName());
+        assertSame(workspace, team.getValue().getWorkspaces());
+        assertEquals(1, team.getValue().getCount());
+        ArgumentCaptor<TeamMembers> leader = ArgumentCaptor.forClass(TeamMembers.class);
+        verify(teamMemberRepo).save(leader.capture());
+        assertSame(manager, leader.getValue().getMembers());
+        assertSame(manager, leader.getValue().getAddedBy());
+        assertEquals(TeamRole.TEAM_LEADER, leader.getValue().getRole());
+        assertEquals(77L, response.getTeamId());
+        assertEquals("Roadmap", response.getTeamName());
+        assertEquals(TeamRole.TEAM_LEADER, response.getMyRole());
+        assertTrue(response.getIsManager());
+        assertTrue(response.getCanEdit());
+    }
+
+    @Test
+    void nonManagerWithNoTeamPickedGets403_andNothingIsCreated() {
+        Workspace workspace = workspace(5L);
+        when(workspaceRepo.findById(5L)).thenReturn(Optional.of(workspace));
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Only workspace managers can create a board with a new team"))
+                .when(access).requireCanCreateBoardWithNewTeam(workspace);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.createBoard(boardReq("Roadmap", 5L, null)));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verify(teamRepo, never()).save(any());
+        verify(boardRepo, never()).save(any());
     }
 
     @Test
@@ -204,10 +287,10 @@ class BoardServiceTest {
     }
 
     @Test
-    void deleteBoardPropagatesEditorDenial() {
+    void deleteBoardPropagatesDeleteDenial() {
         Board board = board(1L, workspace(5L));
         when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
-        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(access).requireBoardEditor(board);
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(access).requireCanDeleteBoard(board);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.deleteBoard(1L));
 
@@ -229,12 +312,12 @@ class BoardServiceTest {
 
         BoardResponse response = service.deleteBoard(1L);
 
-        verify(access).requireBoardEditor(board);
+        verify(access).requireCanDeleteBoard(board);
+        verify(events).publishEvent(com.collabKanban.Kanban.Access.AccessChangedEvent.everyone());
         verify(boardRepo).delete(board);
         verify(boardRepo).flush();
         assertFalse(workspace.getBoards().contains(board));
         assertFalse(team.getBoards().contains(board));
-        assertNull(board.getTeam());
         assertSame(workspace, board.getWorkspace());
         assertEquals(1L, response.getBoardId());
         assertEquals("Roadmap", response.getName());
@@ -243,17 +326,20 @@ class BoardServiceTest {
     }
 
     @Test
-    void deleteBoardWorksWhenTheBoardHasNoTeam() {
+    void deleteBoardsOfATeamSkipsTheAccessCheck() {
         Workspace workspace = workspace(5L);
+        Team team = team(8L, workspace);
         Board board = board(1L, workspace);
+        board.setTeam(team);
         workspace.getBoards().add(board);
-        when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
+        team.getBoards().add(board);
 
-        BoardResponse response = service.deleteBoard(1L);
+        service.deleteBoardUnchecked(board);
 
         verify(boardRepo).delete(board);
-        assertNull(response.getTeamId());
         assertTrue(workspace.getBoards().isEmpty());
+        assertTrue(team.getBoards().isEmpty());
+        verifyNoInteractions(access);
     }
 
     private static Team teamOf(int size, Workspace workspace) {
@@ -273,7 +359,7 @@ class BoardServiceTest {
         board.setTeam(teamOf(4, workspace));
         board.setKanbanMode(true);
 
-        BoardResponse response = service.toResponse(board);
+        BoardResponse response = service.toResponse(board, false, null);
 
         assertTrue(response.isKanbanMode());
         assertEquals(4, response.getTeamSize());
@@ -282,12 +368,54 @@ class BoardServiceTest {
     }
 
     @Test
+    void responseCarriesTheViewersFlags() {
+        Workspace workspace = workspace(5L);
+        Board board = board(1L, workspace);
+        board.setTeam(teamOf(1, workspace));
+
+        BoardResponse viewer = service.toResponse(board, false, TeamRole.VIEWER);
+        assertEquals(TeamRole.VIEWER, viewer.getMyRole());
+        assertFalse(viewer.getIsManager());
+        assertFalse(viewer.getCanEdit());
+        assertFalse(viewer.getCanManage());
+
+        BoardResponse member = service.toResponse(board, false, TeamRole.MEMBER);
+        assertTrue(member.getCanEdit());
+        assertFalse(member.getCanManage());
+
+        BoardResponse manager = service.toResponse(board, true, null);
+        assertNull(manager.getMyRole());
+        assertTrue(manager.getIsManager());
+        assertTrue(manager.getCanEdit());
+        assertTrue(manager.getCanManage());
+    }
+
+    @Test
+    void findBoardsComputesTheViewersFlagsThroughThePolicy() {
+        Workspace workspace = workspace(5L);
+        Board board = board(1L, workspace);
+        Team team = team(8L, workspace);
+        board.setTeam(team);
+        Users viewer = user(7L);
+        when(boardRepo.findById(1L)).thenReturn(Optional.of(board));
+        when(access.currentUser()).thenReturn(viewer);
+        when(policy.isManager(viewer, workspace)).thenReturn(false);
+        when(policy.teamRole(viewer, team)).thenReturn(TeamRole.MEMBER);
+
+        BoardResponse response = service.findBoards(1L);
+
+        assertEquals(TeamRole.MEMBER, response.getMyRole());
+        assertTrue(response.getCanEdit());
+        assertFalse(response.getCanManage());
+    }
+
+    @Test
     void kanbanModeIsOffWhenNeverSetAndOddTeamsRoundHalfUp() {
         Workspace workspace = workspace(5L);
         Board board = board(1L, workspace);
         board.setTeam(teamOf(3, workspace));
 
-        BoardResponse response = service.toResponse(board);
+        BoardResponse response = service.toResponse(board, false, null);
 
         assertFalse(response.isKanbanMode());
         assertEquals(3, response.getTodoLimit());

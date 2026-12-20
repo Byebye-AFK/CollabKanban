@@ -3,7 +3,6 @@ import {
   normalizeWorkspace,
   relativeTime,
   withBoard,
-  canDeleteWorkspace,
   deleteWorkspace,
   forgetVisit,
   getRecent,
@@ -14,7 +13,10 @@ import {
 const apiWorkspace = {
   workSpaceId: 7,
   name: 'Product Core',
-  role: 'OWNER',
+  isManager: true,
+  isOwner: true,
+  capabilities: { canManageWorkspace: true, canDeleteWorkspace: true, canCreateTeam: true, canCreateBoardWithNewTeam: true },
+  managers: [{ userId: 11, userName: 'Sara Nolan', userEmail: 'sara@example.com' }],
   members: [
     { userId: 11, userName: 'Sara Nolan', userEmail: 'sara@example.com' },
     { userId: 12, userName: 'Dan Kite', userEmail: 'dan@example.com' },
@@ -24,10 +26,12 @@ const apiWorkspace = {
       teamId: 3,
       teamName: 'Design',
       count: 4,
-      members: [{ userId: 11, userName: 'Sara Nolan', userEmail: 'sara@example.com' }],
+      myRole: 'TEAM_LEADER',
+      capabilities: { canManageTeam: true, canCreateBoard: true, canDelete: true },
+      members: [{ userId: 11, userName: 'Sara Nolan', userEmail: 'sara@example.com', role: 'TEAM_LEADER', addedAt: '2026-01-02T03:04:05Z' }],
     },
   ],
-  boards: [{ boardId: 1, name: 'Sprint 24', columns: [{ columnId: 1, name: 'Done', cards: [{}] }] }],
+  boards: [{ boardId: 1, name: 'Sprint 24', teamId: 3, teamName: 'Design', myRole: 'TEAM_LEADER', isManager: true, canEdit: true, canManage: true, columns: [{ columnId: 1, name: 'Done', cards: [{}] }] }],
 }
 
 describe('normalizeWorkspace', () => {
@@ -68,7 +72,7 @@ describe('normalizeWorkspace', () => {
     const [team] = normalizeWorkspace(apiWorkspace).teams
 
     expect(team.id).toBe(3)
-    expect(team.members).toEqual([{ userId: 11, name: 'Sara Nolan', email: 'sara@example.com' }])
+    expect(team.members).toEqual([{ userId: 11, name: 'Sara Nolan', email: 'sara@example.com', role: 'TEAM_LEADER', addedAt: '2026-01-02T03:04:05Z' }])
   })
 
   test('maps teamName/count onto name/memberCount and gives each team an id', () => {
@@ -76,6 +80,35 @@ describe('normalizeWorkspace', () => {
 
     expect(team).toMatchObject({ name: 'Design', memberCount: 4 })
     expect(team.id).toBeTruthy()
+  })
+
+  test('carries the workspace flags and capabilities the server sent', () => {
+    const ws = normalizeWorkspace(apiWorkspace)
+
+    expect(ws).toMatchObject({ isManager: true, isOwner: true })
+    expect(ws).not.toHaveProperty('role')
+    expect(ws.capabilities).toEqual(apiWorkspace.capabilities)
+    expect(ws.managers).toEqual([{ userId: 11, name: 'Sara Nolan', email: 'sara@example.com' }])
+  })
+
+  test('carries each team\'s myRole, capabilities and member roles', () => {
+    const [team] = normalizeWorkspace(apiWorkspace).teams
+
+    expect(team.myRole).toBe('TEAM_LEADER')
+    expect(team.capabilities).toEqual({ canManageTeam: true, canCreateBoard: true, canDelete: true })
+    expect(team.members[0]).toMatchObject({ userId: 11, role: 'TEAM_LEADER', addedAt: '2026-01-02T03:04:05Z' })
+  })
+
+  test('carries each board\'s team name and access flags', () => {
+    const [board] = normalizeWorkspace(apiWorkspace).boards
+
+    expect(board).toMatchObject({ teamId: 3, teamName: 'Design', myRole: 'TEAM_LEADER', canEdit: true, canManage: true })
+  })
+
+  test('treats missing flags as no access', () => {
+    const [board] = normalizeWorkspace({ boards: [{ boardId: 2, name: 'X' }] }).boards
+
+    expect(board).toMatchObject({ myRole: null, canEdit: false, canManage: false })
   })
 
   test('keeps board columns so progress can be derived from them', () => {
@@ -89,7 +122,8 @@ describe('normalizeWorkspace', () => {
     const shaped = {
       workspaceId: 1,
       name: 'Growth Lab',
-      role: 'ADMIN',
+      isManager: true,
+      isOwner: false,
       members: ['Aria Patel'],
       teams: [{ id: 't5', name: 'Content', memberCount: 3 }],
       boards: [{ boardId: 4, name: 'Q3 Campaigns', cards: 22, done: 9 }],
@@ -111,9 +145,13 @@ describe('normalizeWorkspace', () => {
     expect(result).toEqual({
       workspaceId: 3,
       name: 'Untitled workspace',
-      role: 'MEMBER',
+      isManager: false,
+      isOwner: false,
+      capabilities: {},
       members: [],
       people: [],
+      managers: [],
+      me: null,
       teams: [],
       boards: [],
     })
@@ -209,7 +247,7 @@ describe('createWorkspace', () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: async () => ({ workSpaceId: 42, name: 'Ops', role: 'OWNER', boards: [], teams: [], members: [] }),
+      json: async () => ({ workSpaceId: 42, name: 'Ops', isManager: true, isOwner: true, boards: [], teams: [], members: [] }),
     })
     vi.stubGlobal('fetch', fetchMock)
     const api = await loadFresh()
@@ -220,7 +258,7 @@ describe('createWorkspace', () => {
     expect(url).toMatch(/\/workspace\/create$/)
     expect(init.method).toBe('POST')
     expect(JSON.parse(init.body)).toEqual({ name: 'Ops' })
-    expect(created).toMatchObject({ workspaceId: 42, name: 'Ops', role: 'OWNER', boards: [], teams: [] })
+    expect(created).toMatchObject({ workspaceId: 42, name: 'Ops', isManager: true, isOwner: true, boards: [], teams: [] })
     expect(api.getCachedWorkspaces().map(w => w.workspaceId)).toEqual([42])
   })
 
@@ -243,10 +281,9 @@ describe('withBoard', () => {
   test('appends a normalised board to the matching workspace only', () => {
     const next = withBoard(workspaces, 7, { boardId: 9, name: 'Sprint 25', teamId: 4, columns: [] })
 
-    expect(next[0].boards).toEqual([
-      { boardId: 1, name: 'First Board' },
-      { boardId: 9, name: 'Sprint 25', teamId: 4, columns: [] },
-    ])
+    expect(next[0].boards).toHaveLength(2)
+    expect(next[0].boards[0]).toEqual({ boardId: 1, name: 'First Board' })
+    expect(next[0].boards[1]).toMatchObject({ boardId: 9, name: 'Sprint 25', teamId: 4, columns: [] })
     expect(next[1]).toBe(workspaces[1])
   })
 
@@ -275,15 +312,6 @@ describe('forgetVisit', () => {
     forgetVisit(2)
 
     expect(getRecent().map(r => r.boardId)).toEqual([1])
-  })
-})
-
-describe('canDeleteWorkspace', () => {
-  test('allows only the owner', () => {
-    expect(canDeleteWorkspace('OWNER')).toBe(true)
-    expect(canDeleteWorkspace('ADMIN')).toBe(false)
-    expect(canDeleteWorkspace('MEMBER')).toBe(false)
-    expect(canDeleteWorkspace('VIEWER')).toBe(false)
   })
 })
 

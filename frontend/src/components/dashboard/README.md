@@ -9,7 +9,7 @@ Sections of the dashboard page: the headline stat row, a canvas force-directed g
 - `WorkspaceList` (default export) `{ workspaces, onOpenWorkspace, onCreateWorkspace }` — table sortable by `name` or `boards` [WorkspaceList.jsx:WorkspaceList, SORTS]
 
 ## Invariants
-- Each workspace must provide `teams`, `boards`, `members` arrays, `name`, `workspaceId` and (for `WorkspaceList`) `role`; teams need `id`, `name`, `memberCount` [GraphView.jsx:buildGraph, WorkspaceList.jsx, StatCards.jsx]
+- Each workspace must provide `teams`, `boards`, `members` arrays, `name`, `workspaceId` and (for `WorkspaceList`) `isManager` and `teams[].myRole`; teams need `id`, `name`, `memberCount` [GraphView.jsx:buildGraph, WorkspaceList.jsx, StatCards.jsx]
 - "Last workspace"/"Last board" cells are clickable only when the target exists [StatCards.jsx:StatCards]
 - Team bars scale against the workspace with the most teams (`max(1, …)`), never a fixed ceiling [StatCards.jsx:maxTeams]
 - `WorkspaceList` sorts a copy, never the `workspaces` prop [WorkspaceList.jsx:rows]

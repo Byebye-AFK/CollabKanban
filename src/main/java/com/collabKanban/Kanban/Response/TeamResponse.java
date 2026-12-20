@@ -1,5 +1,6 @@
 package com.collabKanban.Kanban.Response;
 
+import com.collabKanban.Kanban.Team.TeamRole;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -12,5 +13,8 @@ public class TeamResponse {
     private Long teamId;
     private String teamName;
     private int count;
-    private List<UserResponse> members;
+    // The caller's role on this team; null for a manager who is not on it.
+    private TeamRole myRole;
+    private List<TeamMemberResponse> members;
+    private TeamCapabilities capabilities;
 }

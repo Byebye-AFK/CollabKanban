@@ -26,8 +26,8 @@ this package. All writes go over REST.
     `UsernameNotFoundException`) throws `MessageDeliveryException`, which makes
     Spring send an ERROR frame and close the session.
   - `SUBSCRIBE`: allowed only to `/topic/board/{boardId}`, and only when the
-    session user has any role in that board's workspace
-    (`BoardRepo.findById` + `WorkspaceMemberRepo.getRoleOfMember`). Any other
+    session user is a manager of that board's workspace or on its team
+    (`BoardRepo.findById` + `AccessPolicy.canReadBoard`). Any other
     destination, an unknown board or a non-member throws `AccessDeniedException`.
   - `SEND`: always rejected with `AccessDeniedException`. Without this, a SEND
     to `/topic/...` would go straight to every subscriber.
@@ -54,3 +54,13 @@ this package. All writes go over REST.
 ## Verification
 - Unit tests: `src/test/java/com/collabKanban/Kanban/Websockets/StompAuthInterceptorTest.java`
 - Run: `mvn test` (from the repository root)
+
+## Outbound frame guard (stale subscriptions)
+`BoardFrameGuard` is a `ChannelInterceptor` on the client *outbound* channel. For every MESSAGE frame to
+`/topic/board/{id}` it re-checks `AccessPolicy.canReadBoard` for the session's user (found through
+`StompSessionUsers`, filled on CONNECT) and drops the frame when the answer is no, so a removed member stops
+receiving updates while their socket is still open. Decisions are cached per (session, board) for 15 seconds;
+`AccessChangedEvent` (published after commit when a member is removed or re-roled, a manager is removed, a
+team, board, workspace or account is deleted) evicts the affected user's entries at once. Tests:
+`BoardFrameGuardTest`.
+

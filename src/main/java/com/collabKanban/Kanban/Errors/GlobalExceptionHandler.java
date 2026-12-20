@@ -73,5 +73,30 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.CONFLICT, "That already exists.", request);
     }
 
+    private static final String BUSY = "Someone else changed this at the same time. Please try again.";
 
+    /** A row lock could not be had, or Postgres picked this transaction as a deadlock victim. */
+    @ExceptionHandler(org.springframework.dao.PessimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, Object>> handleLockFailure(
+            org.springframework.dao.DataAccessException ex, HttpServletRequest request) {
+        log.warn("Lock failure on {}", request.getRequestURI(), ex);
+        return error(HttpStatus.CONFLICT, BUSY, request);
+    }
+
+    /**
+     * Other data-access errors are 409 only when the driver reported a deadlock (40P01), a lock timeout
+     * (55P03) or a serialization failure (40001); anything else is rethrown so it stays a 500.
+     */
+    @ExceptionHandler(org.springframework.dao.DataAccessException.class)
+    public ResponseEntity<Map<String, Object>> handleOtherDataAccess(
+            org.springframework.dao.DataAccessException ex, HttpServletRequest request) {
+        for (Throwable t = ex; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof java.sql.SQLException sql && sql.getSQLState() != null
+                    && java.util.Set.of("40P01", "55P03", "40001").contains(sql.getSQLState())) {
+                log.warn("Lock-related SQL failure ({}) on {}", sql.getSQLState(), request.getRequestURI(), ex);
+                return error(HttpStatus.CONFLICT, BUSY, request);
+            }
+        }
+        throw ex;
+    }
 }

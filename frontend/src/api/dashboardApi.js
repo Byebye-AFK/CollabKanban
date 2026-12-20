@@ -12,15 +12,10 @@
 import { boardProgress } from './boardsApi'
 import { request } from './client'
 
-/** Only the workspace owner may delete it. Matches WorkspaceAccess.OWNERS. */
-export function canDeleteWorkspace(role) {
-  return role === 'OWNER'
-}
-
 /**
  * DELETE /workspace/{workspaceId}
  * Removes the workspace and, on the server, its boards, columns, cards,
- * teams and memberships. Anyone but the owner is rejected with 403.
+ * teams and memberships. Anyone the server does not allow (see capabilities.canDeleteWorkspace) is rejected with 403.
  * @param {number} workspaceId
  */
 export async function deleteWorkspace(workspaceId) {
@@ -92,7 +87,9 @@ function summarise(workspaces, recent) {
 // ── Normalisation ────────────────────────────────────────────
 // The Spring DTOs and the shape this UI reads have drifted apart:
 // WorkSpaceResponse sends `workSpaceId`, members as objects and teams
-// as `{teamName, count}`. Normalising once, here at the boundary, keeps
+// as `{teamName, count}`, plus the capability flags (isManager, isOwner,
+// capabilities, myRole, canEdit, canManage) the UI reads through
+// ./capabilities. Normalising once, here at the boundary, keeps
 // every component reading one shape and means a future DTO change is a
 // one-file fix rather than a hunt through the render tree.
 //
@@ -114,7 +111,15 @@ function toPerson(member) {
     userId: member?.userId ?? null,
     name: memberName(member),
     email: member?.userEmail ?? null,
+    // Team members also carry their role and when they were added.
+    ...(member?.role ? { role: member.role } : {}),
+    ...(member?.addedAt ? { addedAt: member.addedAt } : {}),
   }
+}
+
+/** Capability flags are passed through untouched; capabilities.js reads them. */
+function toCapabilities(capabilities) {
+  return capabilities && typeof capabilities === 'object' ? { ...capabilities } : {}
 }
 
 function normalizeTeam(team, index) {
@@ -123,6 +128,8 @@ function normalizeTeam(team, index) {
     name: team?.teamName || team?.name || 'Untitled team',
     memberCount: team?.count ?? team?.memberCount ?? 0,
     members: (team?.members || []).map(toPerson),
+    myRole: team?.myRole ?? null,
+    capabilities: toCapabilities(team?.capabilities),
   }
 }
 
@@ -135,6 +142,11 @@ function normalizeBoard(board) {
     boardId: board?.boardId ?? board?.id,
     name: board?.name || 'Untitled board',
     ...(board?.teamId != null ? { teamId: board.teamId } : {}),
+    ...(board?.teamName ? { teamName: board.teamName } : {}),
+    myRole: board?.myRole ?? null,
+    isManager: board?.isManager === true,
+    canEdit: board?.canEdit === true,
+    canManage: board?.canManage === true,
     ...(Array.isArray(board?.columns) ? { columns: board.columns } : {}),
     ...(typeof board?.cards === 'number' ? { cards: board.cards } : {}),
     ...(typeof board?.done === 'number' ? { done: board.done } : {}),
@@ -146,9 +158,14 @@ export function normalizeWorkspace(workspace, index = 0) {
   return {
     workspaceId: workspace?.workspaceId ?? workspace?.workSpaceId ?? index,
     name: workspace?.name || 'Untitled workspace',
-    role: workspace?.role || 'MEMBER',
+    isManager: workspace?.isManager === true,
+    isOwner: workspace?.isOwner === true,
+    capabilities: toCapabilities(workspace?.capabilities),
     members: (workspace?.members || []).map(memberName),
     people: (workspace?.members || []).map(toPerson),
+    managers: (workspace?.managers || []).map(toPerson),
+    // The signed-in user as the server sees them; how "yourself" is found.
+    me: workspace?.me ? toPerson(workspace.me) : null,
     teams: (workspace?.teams || []).map(normalizeTeam),
     boards: (workspace?.boards || []).map(normalizeBoard),
   }

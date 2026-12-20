@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
+import { accessSummary } from '../../api/roleLabels'
 import Avatar from '../Avatar'
 import { SortIcon, PlusIcon } from '../shell/icons'
 import { colorFor } from '../shell/palette'
@@ -6,7 +7,7 @@ import { useDismiss } from '../../hooks/useDismiss'
 
 /**
  * WorkspaceList — every workspace the user belongs to, with its teams,
- * boards, members and the user's role, as a bordered table.
+ * boards, members and the user's access, as a bordered table.
  */
 
 const SORTS = [
@@ -80,7 +81,7 @@ export default function WorkspaceList({ workspaces, onOpenWorkspace, onCreateWor
               <th>Teams</th>
               <th>Boards</th>
               <th>Members</th>
-              <th>Your role</th>
+              <th>Your access</th>
             </tr>
           </thead>
           <tbody>
@@ -113,7 +114,7 @@ export default function WorkspaceList({ workspaces, onOpenWorkspace, onCreateWor
                       {extra > 0 && <span className="ui-avatar is-more" style={{ '--size': '20px' }}>+{extra}</span>}
                     </span>
                   </td>
-                  <td><span className="dsh-role">{ws.role.toLowerCase()}</span></td>
+                  <td><span className="dsh-role">{accessSummary(ws)}</span></td>
                 </tr>
               )
             })}

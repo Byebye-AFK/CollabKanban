@@ -102,7 +102,7 @@ are the ones actually requested.
 - `SORTS` holds the sort ids `name`, `cards`, `workspace` and `recent`.
   `sortBoards(boards, sortId)` and `filterBoards(boards, query)` sort and
   search the list. [boardsApi.js:SORTS, sortBoards, filterBoards]
-- `canDeleteBoard(role)` is true for `OWNER`, `ADMIN` and `MEMBER`.
+- Board permissions come from the server's flags (`canEdit`, `canManage`), read through `capabilities.js` (`canEditBoard`, `canManageBoard`). Missing flags mean no.
   [boardsApi.js:canDeleteBoard]
 
 ### `dashboardApi.js`
@@ -110,13 +110,13 @@ are the ones actually requested.
 - `getDashboard()` calls `GET /workspace/mine` and resolves to
   `{workspaces, stats, live}`. [dashboardApi.js:getDashboard]
 - `normalizeWorkspace(workspace, index)` maps the Spring DTO to
-  `{workspaceId, name, role, members, people, teams, boards}`.
+  `{workspaceId, name, isManager, isOwner, capabilities, members, people, managers, teams, boards}`; there is no `role` field. Ask `capabilities.js`, label with `roleLabels.js`.
   [dashboardApi.js:normalizeWorkspace]
 - `getCachedWorkspaces()`, `cacheWorkspace(workspace)`,
   `forgetWorkspace(workspaceId)`, `forgetBoard(boardId)` and
   `withBoard(workspaces, workspaceId, board)` work on the workspaces loaded by
   the last `getDashboard()`. `workspaceStats(workspaces)` recomputes the
-  dashboard tiles. `canDeleteWorkspace(role)` is true only for `OWNER`.
+  dashboard tiles. `canDeleteWorkspace(workspace)` (in `capabilities.js`) reads `capabilities.canDeleteWorkspace`.
   `deleteWorkspace(workspaceId)` calls `DELETE /workspace/{workspaceId}`.
   [dashboardApi.js:getCachedWorkspaces, cacheWorkspace, withBoard, deleteWorkspace]
 - `rememberVisit(entry)`, `forgetVisit(boardId)`, `getRecent()` and
@@ -152,7 +152,7 @@ are the ones actually requested.
   `members`, `workspace`), `sortTeams` and `filterTeams` derive the Teams
   list.
   [teamsApi.js:flattenTeams, largestTeam, SORTS, sortTeams, filterTeams]
-- `canManageTeam(role)` is true for `OWNER` or `ADMIN`. `availableMembers(team)`
+- `canManageTeam(team)` (in `capabilities.js`) reads `team.capabilities.canManageTeam`. `changeMemberRole`, `removeTeamMember` and `deleteTeam` wrap the team-management endpoints. `availableMembers(team)`
   and `teamHomes(workspaces)` use it to decide what the UI offers.
   [teamsApi.js:canManageTeam, TEAM_MANAGER_ROLES, availableMembers, teamHomes]
 - `addTeamMembers(teamId, userIds)` calls `POST /team/addMember` with

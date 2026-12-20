@@ -1,0 +1,107 @@
+import React from 'react'
+import { describe, test, expect, vi, beforeEach } from 'vitest'
+import { render, screen } from '@testing-library/react'
+
+const state = { board: null }
+const noop = () => {}
+
+vi.mock('../../hooks/useBoard', () => ({
+  useBoard: () => ({
+    board: state.board,
+    loading: false,
+    error: null,
+    isLive: true,
+    loadBoard: noop,
+    connectBoardSocket: noop,
+    disconnectBoardSocket: noop,
+    addColumn: noop,
+    addCard: noop,
+    moveCard: noop,
+    deleteCard: noop,
+    deleteColumn: noop,
+    changeColumnType: noop,
+    setKanbanMode: noop,
+  }),
+}))
+
+import BoardPage from '../BoardPage'
+
+const sara = { userId: 11, name: 'Sara Nolan', email: 'sara@example.com' }
+
+const workspace = (caps = {}) => ({
+  workspaceId: 1,
+  name: 'Product Core',
+  isManager: false,
+  people: [sara],
+  members: ['Sara Nolan'],
+  teams: [{ id: 7, name: 'Design', memberCount: 1, members: [sara], capabilities: caps }],
+  boards: [],
+})
+
+const board = (flags) => ({
+  boardId: 5,
+  name: 'Sprint',
+  teamId: 7,
+  teamSize: 1,
+  kanbanMode: false,
+  columns: [{ columnId: 1, name: 'Ready', type: 'TODO', position: 1, cards: [{ cardId: 100, title: 'Docs', position: 0 }] }],
+  ...flags,
+})
+
+const renderPage = (flags, caps) => {
+  state.board = board(flags)
+  return render(<BoardPage boardId={5} boardName="Sprint" workspace={workspace(caps)} user={{ name: 'x' }} />)
+}
+
+beforeEach(() => { state.board = null })
+
+describe('BoardPage permissions', () => {
+  test('an editor sees edit controls and no View only badge', () => {
+    renderPage({ canEdit: true, canManage: false, myRole: 'MEMBER' })
+
+    expect(screen.queryByText('View only')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Column' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add card to Ready' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Kanban rules' })).toBeInTheDocument()
+  })
+
+  test('when canEdit is false the board is read-only with a View only badge', () => {
+    const { container } = renderPage({ canEdit: false, canManage: false, myRole: 'VIEWER' })
+
+    expect(screen.getByText('View only')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Column' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add card to/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete card' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Kanban rules' })).not.toBeInTheDocument()
+    expect(container.querySelector('.brd-card')).toHaveAttribute('draggable', 'false')
+  })
+
+  test('missing flags mean read-only', () => {
+    renderPage({})
+
+    expect(screen.getByText('View only')).toBeInTheDocument()
+  })
+
+  test('the Delete button is there only when canManage is true', () => {
+    const { unmount } = renderPage({ canEdit: true, canManage: true })
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
+    unmount()
+
+    renderPage({ canEdit: true, canManage: false })
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+  })
+
+  test('Add people is disabled with its reason when the team cannot be managed', () => {
+    renderPage({ canEdit: true }, { canManageTeam: false })
+
+    const add = screen.getByRole('button', { name: 'Add people' })
+    expect(add).toHaveAttribute('aria-disabled', 'true')
+    expect(add).toHaveAccessibleDescription('Only Team Leaders and workspace managers can add people')
+  })
+
+  test('Add people is enabled when the team can be managed', () => {
+    renderPage({ canEdit: true }, { canManageTeam: true })
+
+    expect(screen.getByRole('button', { name: 'Add people' })).toBeEnabled()
+  })
+})

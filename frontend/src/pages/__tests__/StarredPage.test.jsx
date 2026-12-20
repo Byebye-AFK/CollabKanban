@@ -17,7 +17,7 @@ import { STARRED_KEY } from '../../api/starredApi'
 const workspace = {
   workspaceId: 1,
   name: 'Product Core',
-  role: 'OWNER',
+  isManager: true,
   members: ['Sara Nolan'],
   teams: [],
   boards: [

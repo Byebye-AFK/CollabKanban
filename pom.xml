@@ -138,6 +138,19 @@
 			</plugin>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<!-- Spring context tests run in their own schema, so they never depend on (or clash with)
+					     the state of the developer's own database. Flyway creates it and runs V1, V2... there. -->
+					<systemPropertyVariables>
+						<spring.flyway.schemas>ctx_test</spring.flyway.schemas>
+						<spring.flyway.default-schema>ctx_test</spring.flyway.default-schema>
+						<spring.jpa.properties.hibernate.default_schema>ctx_test</spring.jpa.properties.hibernate.default_schema>
+					</systemPropertyVariables>
+				</configuration>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-compiler-plugin</artifactId>
 				<executions>
 					<execution>

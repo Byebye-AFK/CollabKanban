@@ -5,7 +5,6 @@ import {
   flattenBoards,
   sortBoards,
   filterBoards,
-  canDeleteBoard,
 } from '../boardsApi'
 
 /** A live-shaped board: columns, each holding cards. */
@@ -105,14 +104,14 @@ const workspaces = [
   {
     workspaceId: 2,
     name: 'Growth Lab',
-    role: 'ADMIN',
+    isManager: true,
     members: ['Aria Patel'],
-    boards: [{ boardId: 4, name: 'Q3 Campaigns', cards: 22, done: 9 }],
+    boards: [{ boardId: 4, name: 'Q3 Campaigns', cards: 22, done: 9, teamId: 5, teamName: 'Growth', myRole: 'MEMBER', canEdit: true, canManage: false }],
   },
   {
     workspaceId: 1,
     name: 'Product Core',
-    role: 'OWNER',
+    isManager: false,
     members: ['Sara Nolan', 'Dan Kite'],
     boards: [
       { boardId: 1, name: 'Sprint 24', cards: 34, done: 24 },
@@ -136,10 +135,17 @@ describe('flattenBoards', () => {
       name: 'Q3 Campaigns',
       workspaceId: 2,
       workspaceName: 'Growth Lab',
-      role: 'ADMIN',
       members: ['Aria Patel'],
     })
     expect(first.workspace).toBe(workspaces[0])
+  })
+
+  test('carries the server flags the page reads through capabilities, with no role', () => {
+    const [first, second] = flattenBoards(workspaces)
+
+    expect(first).toMatchObject({ teamId: 5, teamName: 'Growth', myRole: 'MEMBER', canEdit: true, canManage: false })
+    expect(first).not.toHaveProperty('role')
+    expect(second).toMatchObject({ myRole: null, canEdit: false, canManage: false })
   })
 
   test('attaches the last-visited timestamp from recents', () => {
@@ -215,18 +221,5 @@ describe('filterBoards', () => {
 
   test('returns an empty array when nothing matches', () => {
     expect(filterBoards(boards, 'zzz')).toEqual([])
-  })
-})
-
-describe('canDeleteBoard', () => {
-  test('allows owners, admins and members', () => {
-    expect(canDeleteBoard('OWNER')).toBe(true)
-    expect(canDeleteBoard('ADMIN')).toBe(true)
-    expect(canDeleteBoard('MEMBER')).toBe(true)
-  })
-
-  test('refuses a viewer and a missing role', () => {
-    expect(canDeleteBoard('VIEWER')).toBe(false)
-    expect(canDeleteBoard(undefined)).toBe(false)
   })
 })

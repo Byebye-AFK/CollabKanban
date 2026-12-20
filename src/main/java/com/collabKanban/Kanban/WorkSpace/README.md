@@ -1,94 +1,73 @@
 # WorkSpace
 
 ## Overview
-Workspaces and workspace membership: JPA entities, repositories, services, two
-controllers and `WorkspaceAccess`, the shared authorization helper. It can
-create a workspace (the creator becomes its `OWNER`), add a member with a role,
-and return every workspace the caller belongs to. That last call,
-`GET /workspace/mine`, is the main data source for the frontend's dashboard,
-boards and teams pages.
+Workspaces and their managers: JPA entities, repositories, services,
+controller and `WorkspaceAccess`, the HTTP-facing authorization helper. A
+workspace row set holds only managers (`WorkspaceRole.MANAGER`); everyone else
+is "in" a workspace only through the teams they are on (see `Team`). The
+workspace has an `owner` (its creator; null once they delete their account).
+`GET /workspace/mine` is the main data source for the frontend.
 
 ## Interface
 - `WorkspaceController` (`@RequestMapping("workspace")`):
-  - `POST /workspace/create`: body `CreateWorkspaceReq`, returns a
-    `WorkSpaceResponse` (id, name, role `OWNER`, empty `boards`, `teams` and
-    `members` lists). It no longer returns the JPA entity.
-  - `GET /workspace/mine`: returns `List<WorkSpaceResponse>`. It reads no
-    header itself; the caller comes from the SecurityContext.
-  - `DELETE /workspace/{id}`: returns the deleted `WorkSpaceResponse`.
-    Only an `OWNER` may delete. 404 when the workspace is missing, 403
-    when the caller is not the owner.
-- `WorkspacMemberController` (`@RequestMapping("/member")`; the class name has
-  this spelling): `POST /member/addmembership`, body `AddWorkspaceMember`,
-  returns `RoleResponse`.
-- `WorkspaceService`: `createWorkspace(CreateWorkspaceReq)`,
-  `getMyWorkspaces()`, `deleteWorkspace(Long)`.
-- `WorkspaceMemberService`: `addMembership(Long workSpaceId, Long userId, Role role)`.
-- `WorkspaceAccess` (`@Service`): `currentUser()`, `requireRole`,
-  `requireMember`, `requireManager`, `requireBoardReader`,
-  `requireBoardEditor`, and the role sets `ALL_ROLES`, `EDITORS`, `MANAGERS`,
-  `OWNERS`.
-  See its class comment for the policy.
-- `Workspace` (`@Entity`):
-  - `workspaceId`: IDENTITY.
-  - `name`: `nullable=false`.
-  - `members`: `@OneToMany(mappedBy="workspace", cascade=ALL)`.
-  - `boards`: `@OneToMany(mappedBy="workspace", cascade=ALL)`.
-  - `teamsBworkspace`: `@OneToMany(mappedBy="workspaces", cascade=ALL)`.
-- `WorkspaceMembers` (`@Entity`):
-  - `workspacMemberId`: IDENTITY.
-  - `user`: `@ManyToOne` on `userId`, not null.
-  - `workspace`: `@ManyToOne` on `workspaceId`, not null.
-  - `role`: `@Enumerated(STRING)`.
-  - Table constraint: `@UniqueConstraint(userId, workspaceId)`.
-- `Role` enum: `OWNER`, `ADMIN`, `MEMBER`, `VIEWER`.
-- `WorkspaceRepo`: `findByWorkspaceId(Long)` plus the inherited `findById`.
-- `WorkspaceMemberRepo`, with `@Query` methods:
-  - `findWorkspacesUserBelong(Users)`.
-  - `findMembersnWorkspaceExceptUser(Workspace, Users)`.
-  - `getRoleOfMember(Users, Workspace)`.
+  - `POST /workspace/create`: body `CreateWorkspaceReq`; the creator gets a
+    MANAGER row and becomes `owner`. Returns `WorkSpaceResponse`.
+  - `GET /workspace/mine`: `List<WorkSpaceResponse>`, only workspaces the
+    caller is in (manager, or on one of its teams).
+  - `DELETE /workspace/{id}`: the owner (any manager if the owner is gone).
+  - `POST /workspace/{id}/managers`, body `{userId}`; `DELETE
+    /workspace/{id}/managers/{userId}`: manager only. The target must already
+    be in the workspace. Both return the current managers (`UserResponse[]`).
+    The owner and the last manager cannot be removed (409).
+  - `/member/addmembership` and `Role` (OWNER/ADMIN/MEMBER/VIEWER) are gone.
+- `WorkspaceService`: `createWorkspace`, `getMyWorkspaces`, `deleteWorkspace`.
+- `WorkspaceMemberService`: `addManager(workspaceId, userId)`, `removeManager(...)`.
+- `WorkspaceAccess` (`@Service`): `currentUser()` and `require...` methods
+  that turn `AccessPolicy` decisions into 401/403/404 with plain-English
+  messages: `requireManager`, `requireCanCreateTeam`,
+  `requireCanCreateBoardWithNewTeam`, `requireCanDeleteWorkspace`,
+  `requireCanManageTeam`, `requireCanCreateBoardIn`, `requireCanDeleteTeam`,
+  `requireBoardReader`, `requireBoardEditor`, `requireCanDeleteBoard`.
+- `Workspace` (`@Entity`): `workspaceId`, `name`, `version` (`@Version`),
+  `owner` (`@ManyToOne`, column `owner_id`, nullable), `members`, `boards`,
+  `teamsBworkspace`.
+- `WorkspaceMembers` (`@Entity`): `user`, `workspace`, `role`
+  (`WorkspaceRole`, only MANAGER; DB CHECK), unique (userId, workspaceId).
+- `WorkspaceMemberRepo`: the two derived-membership queries
+  (`isWorkspaceMember`, `findWorkspacesOf`), `findEveryoneIn`, `findManagers`,
+  `findWorkspacesManagedBy`, `existsByUserAndWorkspace`, `countByWorkspace`.
+- `WorkspaceRepo`: `lockWorkspace(Long)` (pessimistic write), `clearOwner(Users)`.
+
+## Response shape of `GET /workspace/mine`
+`{workSpaceId, name, isManager, isOwner, me, capabilities{canManageWorkspace,
+canDeleteWorkspace, canCreateTeam, canCreateBoardWithNewTeam}, members,
+managers, teams[{teamId, teamName, count, myRole, members[{userId, userName,
+userEmail, role, addedAt}], capabilities{canManageTeam, canCreateBoard,
+canDelete}}], boards[{..., teamId, teamName, myRole, isManager, canEdit,
+canManage}]}`. `me` is the caller as a `UserResponse`. Managers see every team
+and board; everyone else only the teams they are on and those teams' boards.
+`isManager`/`isOwner` are boxed `Boolean`s so the JSON names stay exact
+(`ResponseShapeTest` pins them).
+
+## Who sees which people
+Managers and Team Leaders (they run the "add from workspace" picker) get `members` (everyone in the workspace)
+and `managers` with emails. Everyone else gets only the people of their own teams in `members`, and `managers`
+with `userEmail` null. A board the caller cannot read is a 404 "Board not found" everywhere; a reader who cannot
+edit gets 403 "You can view this board but not change it."
+
+## Query cost
+`GET /workspace/mine` is bounded by `WorkspaceListingStatementCountTest` (9 statements for 3 or 12 teams):
+`hibernate.default_batch_fetch_size=50`, one JOIN FETCH for teams and members, and manager/owner flags derived
+from the loaded managers.
 
 ## Invariants
-- The caller is always `WorkspaceAccess.currentUser()`, never a user id from
-  the request body. No valid token means 401 "Please sign in again".
-- `createWorkspace` (`@Transactional`):
-  1. 400 "Give the workspace a name" for a missing or blank name (the name is
-     trimmed).
-  2. Saves the workspace and a `WorkspaceMembers` row making the caller
-     `OWNER`, in one transaction.
-- `addMembership` (`@Transactional`) checks, in order:
-  1. 400 if `workSpaceId` or `userId` is missing; 400 "role is required".
-  2. 404 "Workspace not found".
-  3. The caller must be `OWNER` or `ADMIN` of the workspace (403 otherwise).
-  4. 403 "Only an owner can make someone an owner" when an `ADMIN` grants
-     `OWNER`.
-  5. 404 "User not found".
-  6. 409 "`<name>` is already a member of this workspace". The unique
-     constraint stays as a backstop for concurrent requests.
-- `deleteWorkspace` (`@Transactional`) requires `OWNERS`. It deletes boards
-  first (columns and cards cascade from each board), then teams (team
-  members cascade from each team), then memberships, then the workspace.
-  Each step is flushed so a board's `teamId` cannot still point at a team
-  that is being removed. The response is built before anything is deleted.
-- `getMyWorkspaces` (`@Transactional(readOnly = true)`) returns only workspaces
-  where the caller has a membership row. Each entry has the id, the name, the
-  caller's role, the *other* members, boards (mapped from the loaded entities
-  by `BoardService.toResponse`, no per-board refetch) and teams with their
-  members.
-- Controllers always return 200 with the body. Errors are
-  `ResponseStatusException`s thrown by the services.
-
-## Side Effects
-- `createWorkspace` inserts a `Workspace` row and an `OWNER`
-  `WorkspaceMembers` row. `addMembership` inserts a `WorkspaceMembers` row.
-- `deleteWorkspace` removes that workspace's boards, columns, cards, teams,
-  team members and memberships, then the workspace row.
-- `Workspace` cascades every operation to its members, boards and teams, and
-  from boards on to columns and cards.
-- `getMyWorkspaces` still runs a role query and a members query per workspace;
-  boards and teams load through the entity's lazy collections in one session.
+- The caller is always `WorkspaceAccess.currentUser()`. No valid token: 401.
+- `deleteWorkspace` deletes boards first, then teams, then memberships, then
+  the workspace, flushing between steps so no foreign key is violated.
+- `addManager`: 409 if already a manager; 400 "`<name>` is not in this
+  workspace". `removeManager` runs `LeadershipService.guardManagerRemoval`.
+- Manager changes are logged at INFO (`manager_added`, `manager_removed`).
 
 ## Verification
-- Unit tests: `src/test/java/com/collabKanban/Kanban/WorkSpace/`
-  (`WorkspaceServiceTest`, `WorkspaceMemberServiceTest`).
-- Run: `mvn test` (from the repository root)
+- `WorkspaceServiceTest`, `WorkspaceMemberServiceTest`, `WorkspaceAccessTest`,
+  `WorkspaceDeletionTest`, `PerTeamRolesIntegrationTest`. Run: `mvn test`.

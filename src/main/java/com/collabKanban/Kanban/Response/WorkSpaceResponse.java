@@ -1,6 +1,5 @@
 package com.collabKanban.Kanban.Response;
 
-import com.collabKanban.Kanban.WorkSpace.Role;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -11,12 +10,17 @@ import java.util.List;
 public class WorkSpaceResponse {
 
     private Long workSpaceId;
-    private String name ;
-    private Role role;
+    private String name;
+    // Boxed so the JSON names stay "isManager" / "isOwner" (a primitive boolean getter would drop the "is").
+    private Boolean isManager;
+    private Boolean isOwner;
+    private WorkspaceCapabilities capabilities;
+    // The caller, so the client can recognise their own row in member lists by id.
+    private UserResponse me;
 
+    // Everyone in the workspace: managers and all team members, each once.
     private List<UserResponse> members;
-    private List<BoardResponse> boards;
+    private List<UserResponse> managers;
     private List<TeamResponse> teams;
-
-
+    private List<BoardResponse> boards;
 }

@@ -9,6 +9,9 @@ import {
   addTeamMembers,
   teamHomes,
   createTeam,
+  changeMemberRole,
+  removeTeamMember,
+  deleteTeam,
   teamForBoard,
   withTeamMembers,
 } from '../teamsApi'
@@ -17,14 +20,15 @@ const workspaces = [
   {
     workspaceId: 2,
     name: 'Growth Lab',
-    role: 'ADMIN',
-    teams: [{ id: 't5', name: 'Content', memberCount: 3 }],
+    isManager: true,
+    capabilities: { canCreateTeam: true },
+    teams: [{ id: 't5', name: 'Content', memberCount: 3, myRole: 'TEAM_LEADER', capabilities: { canManageTeam: true } }],
     boards: [],
   },
   {
     workspaceId: 1,
     name: 'Product Core',
-    role: 'OWNER',
+    isManager: false,
     teams: [
       { id: 't1', name: 'Design', memberCount: 4 },
       { id: 't2', name: 'Backend', memberCount: 6 },
@@ -46,13 +50,16 @@ describe('flattenTeams', () => {
       memberCount: 3,
       workspaceId: 2,
       workspaceName: 'Growth Lab',
-      role: 'ADMIN',
+      myRole: 'TEAM_LEADER',
+      isManager: true,
+      capabilities: { canManageTeam: true },
     })
+    expect(first).not.toHaveProperty('role')
     expect(first.workspace).toBe(workspaces[0])
   })
 
   test('defaults a missing member count to zero rather than undefined', () => {
-    const [team] = flattenTeams([{ workspaceId: 9, name: 'W', role: 'MEMBER', teams: [{ id: 'x', name: 'T' }] }])
+    const [team] = flattenTeams([{ workspaceId: 9, name: 'W', isManager: false, teams: [{ id: 'x', name: 'T' }] }])
 
     expect(team.memberCount).toBe(0)
   })
@@ -139,7 +146,7 @@ describe('flattenTeams — membership', () => {
   test('carries the team\'s members and the workspace\'s people', () => {
     const sara = { userId: 11, name: 'Sara Nolan', email: 'sara@example.com' }
     const [team] = flattenTeams([
-      { workspaceId: 1, name: 'W', role: 'OWNER', people: [sara], teams: [{ id: 3, name: 'T', members: [sara] }] },
+      { workspaceId: 1, name: 'W', people: [sara], teams: [{ id: 3, name: 'T', members: [sara] }] },
     ])
 
     expect(team.members).toEqual([sara])
@@ -147,23 +154,10 @@ describe('flattenTeams — membership', () => {
   })
 
   test('defaults both lists to empty', () => {
-    const [team] = flattenTeams([{ workspaceId: 1, name: 'W', role: 'OWNER', teams: [{ id: 3, name: 'T' }] }])
+    const [team] = flattenTeams([{ workspaceId: 1, name: 'W', teams: [{ id: 3, name: 'T' }] }])
 
     expect(team.members).toEqual([])
     expect(team.workspacePeople).toEqual([])
-  })
-})
-
-describe('canManageTeam', () => {
-  test('lets owners and admins manage teams', () => {
-    expect(canManageTeam('OWNER')).toBe(true)
-    expect(canManageTeam('ADMIN')).toBe(true)
-  })
-
-  test('refuses members, viewers and unknown roles', () => {
-    expect(canManageTeam('MEMBER')).toBe(false)
-    expect(canManageTeam('VIEWER')).toBe(false)
-    expect(canManageTeam(undefined)).toBe(false)
   })
 })
 
@@ -216,8 +210,20 @@ describe('addTeamMembers', () => {
     expect(url).toMatch(/\/team\/addMember$/)
     expect(options.method).toBe('POST')
     expect(options.headers.Authorization).toBe('Bearer tok')
-    expect(JSON.parse(options.body)).toEqual({ teamId: 3, userId: 11 })
+    expect(JSON.parse(options.body)).toEqual({ teamId: 3, userId: 11, role: 'MEMBER' })
     expect(result).toEqual({ added: [11, 12], failed: [] })
+  })
+
+  test('sends the chosen role with every request', async () => {
+    fetchMock.mockResolvedValue(ok())
+
+    await addTeamMembers(3, [11, 12], 'VIEWER')
+
+    const bodies = fetchMock.mock.calls.map(([, o]) => JSON.parse(o.body))
+    expect(bodies).toEqual([
+      { teamId: 3, userId: 11, role: 'VIEWER' },
+      { teamId: 3, userId: 12, role: 'VIEWER' },
+    ])
   })
 
   test('keeps going past a failure and reports it with the server message', async () => {
@@ -235,18 +241,21 @@ describe('addTeamMembers', () => {
 })
 
 describe('teamHomes', () => {
-  test('keeps only workspaces the user owns or admins, sorted by name', () => {
+  const can = { canCreateTeam: true }
+
+  test('keeps only workspaces whose capabilities allow creating a team, sorted by name', () => {
     const homes = teamHomes([
-      { workspaceId: 1, name: 'Product Core', role: 'OWNER' },
-      { workspaceId: 2, name: 'Growth Lab', role: 'ADMIN' },
-      { workspaceId: 3, name: 'Ops', role: 'MEMBER' },
+      { workspaceId: 1, name: 'Product Core', capabilities: can },
+      { workspaceId: 2, name: 'Growth Lab', capabilities: can },
+      { workspaceId: 3, name: 'Ops', capabilities: { canCreateTeam: false } },
+      { workspaceId: 4, name: 'Bare' },
     ])
 
     expect(homes.map(w => w.workspaceId)).toEqual([2, 1])
   })
 
   test('skips workspaces without an id to submit', () => {
-    expect(teamHomes([{ name: 'Demo', role: 'OWNER' }])).toEqual([])
+    expect(teamHomes([{ name: 'Demo', capabilities: can }])).toEqual([])
   })
 
   test('returns an empty list when given nothing', () => {
@@ -311,9 +320,9 @@ describe('teamForBoard', () => {
   const workspace = {
     workspaceId: 1,
     name: 'Product Core',
-    role: 'OWNER',
+    isManager: true,
     people: [dan],
-    teams: [{ id: 7, name: 'Design', memberCount: 1, members: [sara] }],
+    teams: [{ id: 7, name: 'Design', memberCount: 1, members: [sara], myRole: 'MEMBER', capabilities: { canManageTeam: false } }],
   }
 
   test('finds the board\'s team in the shape the add-members dialog reads', () => {
@@ -325,7 +334,8 @@ describe('teamForBoard', () => {
       members: [sara],
       workspacePeople: [dan],
       workspaceName: 'Product Core',
-      role: 'OWNER',
+      myRole: 'MEMBER',
+      capabilities: { canManageTeam: false },
     })
   })
 
@@ -388,5 +398,68 @@ describe('withTeamMembers', () => {
 
   test('returns the workspace unchanged when there is nothing to add', () => {
     expect(withTeamMembers(base, 7, [])).toBe(base)
+  })
+})
+
+describe('managing a team', () => {
+  const fetchMock = vi.fn()
+
+  beforeEach(() => {
+    fetchMock.mockReset()
+    vi.stubGlobal('fetch', fetchMock)
+    localStorage.setItem('jwt_token', 'tok')
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    localStorage.clear()
+  })
+
+  const ok = () => ({ ok: true, status: 200, json: async () => ({}) })
+  const fail = (status, message) => ({ ok: false, status, text: async () => JSON.stringify({ message }) })
+
+  test('changeMemberRole sends PUT /team/{teamId}/members/{userId}/role', async () => {
+    fetchMock.mockResolvedValue(ok())
+
+    await changeMemberRole(3, 11, 'VIEWER')
+
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(url).toMatch(/\/team\/3\/members\/11\/role$/)
+    expect(options.method).toBe('PUT')
+    expect(JSON.parse(options.body)).toEqual({ role: 'VIEWER' })
+  })
+
+  test('changeMemberRole surfaces the leader-guard message', async () => {
+    const message = 'A team needs at least one Team Leader. Make someone else Team Leader first.'
+    fetchMock.mockResolvedValue(fail(409, message))
+
+    await expect(changeMemberRole(3, 11, 'MEMBER')).rejects.toThrow(message)
+  })
+
+  test('removeTeamMember sends DELETE /team/removeMember with userId and teamId', async () => {
+    fetchMock.mockResolvedValue(ok())
+
+    await removeTeamMember(3, 11)
+
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(url).toMatch(/\/team\/removeMember$/)
+    expect(options.method).toBe('DELETE')
+    expect(JSON.parse(options.body)).toEqual({ userId: 11, teamId: 3 })
+  })
+
+  test('deleteTeam sends the exact name, URL-encoded, as confirm', async () => {
+    fetchMock.mockResolvedValue(ok())
+
+    await deleteTeam(3, 'R&D / Ops 日本')
+
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(url).toMatch(/\/team\/3\?confirm=R%26D%20%2F%20Ops%20%E6%97%A5%E6%9C%AC$/)
+    expect(options.method).toBe('DELETE')
+  })
+
+  test('deleteTeam surfaces the server message', async () => {
+    fetchMock.mockResolvedValue(fail(400, 'Type the team name to confirm'))
+
+    await expect(deleteTeam(3, 'x')).rejects.toThrow('Type the team name to confirm')
   })
 })

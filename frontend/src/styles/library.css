@@ -148,7 +148,8 @@
 }
 @keyframes tms-grow { from { width: 0; } }
 
-.tms-role { text-transform: capitalize; }
+.tms-role { white-space: nowrap; }
+.tms-actions { display: flex; align-items: center; gap: 6px; }
 .tms-add { height: 24px; padding: 0 8px; font-size: var(--fs-12); }
 
 /* ── Skeleton ───────────────────────────────────────────────── */

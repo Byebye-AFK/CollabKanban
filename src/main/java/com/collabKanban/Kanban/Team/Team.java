@@ -24,6 +24,9 @@ public class Team {
 
     private int count=0;
 
+    @Version
+    private Long version;
+
     @OneToMany(mappedBy = "teams",cascade = CascadeType.ALL)
     private List<TeamMembers> teamMembers=new ArrayList<>();
 

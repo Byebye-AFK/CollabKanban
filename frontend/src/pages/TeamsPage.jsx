@@ -9,18 +9,23 @@ import LibraryGridSkeleton from '../components/library/LibraryGridSkeleton'
 import TeamCard from '../components/teams/TeamCard'
 import AddTeamMembersModal from '../components/teams/AddTeamMembersModal'
 import CreateTeamModal from '../components/teams/CreateTeamModal'
+import TeamMembersModal from '../components/teams/TeamMembersModal'
+import DeleteTeamModal from '../components/teams/DeleteTeamModal'
 import { getDashboard } from '../api/dashboardApi'
 import {
   flattenTeams,
   filterTeams,
   sortTeams,
   largestTeam,
-  canManageTeam,
   addTeamMembers,
   teamHomes,
   createTeam,
+  changeMemberRole,
+  removeTeamMember,
+  deleteTeam,
   SORTS,
 } from '../api/teamsApi'
+import { REASONS } from '../api/capabilities'
 import { useRailNavigate } from '../hooks/useRailNavigate'
 import '../styles/library.css'
 
@@ -31,9 +36,10 @@ import '../styles/library.css'
  * getDashboard() rather than asking the server separately, and shares
  * the Boards page's list, toolbar and row shell.
  *
- * Owners and admins can create teams in their workspaces and add people
- * from a team's workspace to the team. Both are withheld on sample
- * data, where there is nothing to save to.
+ * Workspace managers can create and delete teams; Team Leaders (and
+ * managers) can add people from the workspace, change roles and remove
+ * people. Everything is gated on the server's capability flags, and a
+ * control you may not use stays visible with its reason.
  */
 const NOTICE_MS = 2600
 
@@ -51,13 +57,26 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
   const [addingTo, setAddingTo] = useState(null)
   const [isCreating, setIsCreating] = useState(false)
   const [notice, setNotice] = useState(null)
+  // Teams are re-found by id after every reload, so the dialogs always
+  // show what the server last said rather than a stale copy.
+  const [managingKey, setManagingKey] = useState(null)
+  const [deletingKey, setDeletingKey] = useState(null)
 
   const aliveRef = useRef(true)
+  const loadedRef = useRef(false)
 
+  // A failed reload after the page has data (say, right after a
+  // successful change) keeps what is on screen and says so; only a
+  // failed first load replaces the page with the error state.
   const load = useCallback(() => (
     getDashboard()
-      .then(d => { if (aliveRef.current) { setData(d); setLoading(false) } })
-      .catch(() => { if (aliveRef.current) { setFailed(true); setLoading(false) } })
+      .then(d => { if (aliveRef.current) { loadedRef.current = true; setData(d); setLoading(false) } })
+      .catch(() => {
+        if (!aliveRef.current) return
+        if (loadedRef.current) setNotice('Your change was saved, but the list could not be refreshed. Reload to see it.')
+        else setFailed(true)
+        setLoading(false)
+      })
   ), [])
 
   useEffect(() => {
@@ -72,9 +91,9 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
     return () => clearTimeout(t)
   }, [notice])
 
-  const handleAddMembers = async (userIds) => {
+  const handleAddMembers = async (userIds, role) => {
     const team = addingTo
-    const result = await addTeamMembers(team.id, userIds)
+    const result = await addTeamMembers(team.id, userIds, role)
     if (result.added.length > 0) {
       setNotice(addedNotice(result.added.length, team.name))
       load()
@@ -92,6 +111,33 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
   }
 
   const allTeams = useMemo(() => (data ? flattenTeams(data.workspaces) : []), [data])
+
+  const teamByKey = useCallback(
+    key => (key ? allTeams.find(t => `${t.workspaceId}-${t.id}` === key) ?? null : null),
+    [allTeams],
+  )
+  const managing = teamByKey(managingKey)
+  const deleting = teamByKey(deletingKey)
+
+  const handleChangeRole = async (userId, role) => {
+    await changeMemberRole(managing.id, userId, role)
+    await load()
+  }
+
+  const handleRemove = async (userId, { leaving = false } = {}) => {
+    const team = managing
+    await removeTeamMember(team.id, userId)
+    setNotice(leaving ? `You left ${team.name}` : `Removed someone from ${team.name}`)
+    await load()
+  }
+
+  const handleDeleteTeam = async () => {
+    const team = deleting
+    await deleteTeam(team.id, team.name)
+    setNotice(`Deleted ${team.name}`)
+    setManagingKey(null)
+    await load()
+  }
 
   const visible = useMemo(
     () => sortTeams(filterTeams(allTeams, query), sort),
@@ -144,11 +190,25 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
             view={view}
             onViewChange={setView}
           >
-            {homes.length > 0 && (
+            {homes.length > 0 ? (
               <button className="ui-btn is-primary" onClick={() => setIsCreating(true)}>
                 <PlusIcon size={12} />
                 New team
               </button>
+            ) : !loading && (
+              <>
+                <button
+                  type="button"
+                  className="ui-btn is-primary"
+                  disabled
+                  title={REASONS.createTeam}
+                  aria-describedby="new-team-reason"
+                >
+                  <PlusIcon size={12} />
+                  New team
+                </button>
+                <span id="new-team-reason" className="sr-only">{REASONS.createTeam}</span>
+              </>
             )}
           </LibraryToolbar>
 
@@ -160,7 +220,7 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
               <div className="ui-empty">
                 {homes.length > 0
                   ? 'No teams yet. Use New team to create one.'
-                  : 'No teams yet. A workspace owner or admin can create one.'}
+                  : 'No teams yet. A workspace manager can create one.'}
               </div>
             )}
 
@@ -183,7 +243,8 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
                     team={team}
                     index={index}
                     largest={largest}
-                    onAddMembers={canManageTeam(team.role) ? setAddingTo : undefined}
+                    onAddMembers={setAddingTo}
+                    onManage={() => setManagingKey(key)}
                   />
                 )}
               />
@@ -197,6 +258,25 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
           team={addingTo}
           onSubmit={handleAddMembers}
           onClose={() => setAddingTo(null)}
+        />
+      )}
+
+      {managing && (
+        <TeamMembersModal
+          team={managing}
+          selfEmail={user?.email}
+          onChangeRole={handleChangeRole}
+          onRemove={handleRemove}
+          onDeleteTeam={team => setDeletingKey(`${team.workspaceId}-${team.id}`)}
+          onClose={() => setManagingKey(null)}
+        />
+      )}
+
+      {deleting && (
+        <DeleteTeamModal
+          team={deleting}
+          onConfirm={handleDeleteTeam}
+          onClose={() => setDeletingKey(null)}
         />
       )}
 

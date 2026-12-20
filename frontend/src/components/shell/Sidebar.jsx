@@ -1,10 +1,11 @@
-import React, { forwardRef, useState } from 'react'
+import React, { forwardRef, useId, useState } from 'react'
 import Avatar from '../Avatar'
 import { Icon, GLYPHS, ChevronDown, BoardIcon, PlusIcon } from './icons'
 import { colorFor } from './palette'
 import CreateBoardModal from '../board/CreateBoardModal'
 import { createBoard } from '../../api/boardApi'
-import { cacheWorkspace, withBoard } from '../../api/dashboardApi'
+import { cacheWorkspace, withBoard, getDashboard } from '../../api/dashboardApi'
+import { canCreateBoardWithNewTeam, teamsWhereBoardCanBeCreated, REASONS } from '../../api/capabilities'
 import { addTeamMembers, withTeamMembers } from '../../api/teamsApi'
 
 /**
@@ -62,10 +63,22 @@ function Group({ label, children }) {
   )
 }
 
+/** The workspace as the server now sees it, or null when the reload fails. */
+async function reloadedWorkspace(workspaceId) {
+  try {
+    const { workspaces } = await getDashboard()
+    return workspaces.find(w => w.workspaceId === workspaceId) ?? null
+  } catch {
+    return null
+  }
+}
+
 function WorkspaceTree({ workspace, isInitiallyOpen, activeBoardId, onOpenBoard }) {
   const [isOpen, setOpen] = useState(isInitiallyOpen)
   const [isCreating, setCreating] = useState(false)
   const boards = workspace.boards ?? []
+  const mayCreateBoard = teamsWhereBoardCanBeCreated(workspace).length > 0 || canCreateBoardWithNewTeam(workspace)
+  const reasonId = useId()
 
   // The new board goes last, then the picked people join its team. The
   // cache is updated before opening so the board page already shows
@@ -78,6 +91,17 @@ function WorkspaceTree({ workspace, isInitiallyOpen, activeBoardId, onOpenBoard 
       workspaceId: workspace.workspaceId,
       position: boards.length,
     })
+    // With no team picked the server made one, which this workspace copy
+    // does not know yet: reload, so the board opens with its team and flags.
+    if (teamId == null) {
+      const fresh = await reloadedWorkspace(workspace.workspaceId)
+      const created = fresh?.boards.find(b => b.boardId === board.boardId)
+      const updated = created ? fresh : withBoard([workspace], workspace.workspaceId, board)[0]
+      if (!created) cacheWorkspace(updated)
+      const open = () => onOpenBoard?.(board.boardId, updated, board.name)
+      open()
+      return { failed: [], open }
+    }
     const { added, failed } = await addTeamMembers(teamId, userIds)
     const joined = (workspace.people ?? []).filter(p => added.includes(p.userId))
     const [withNewBoard] = withBoard([workspace], workspace.workspaceId, board)
@@ -107,12 +131,15 @@ function WorkspaceTree({ workspace, isInitiallyOpen, activeBoardId, onOpenBoard 
         </button>
         <button
           className="ui-iconbtn is-sm app-tree-add"
-          onClick={() => setCreating(true)}
+          onClick={() => { if (mayCreateBoard) setCreating(true) }}
           aria-label={`New board in ${workspace.name}`}
-          title="New board"
+          aria-disabled={!mayCreateBoard || undefined}
+          aria-describedby={mayCreateBoard ? undefined : reasonId}
+          title={mayCreateBoard ? 'New board' : REASONS.createBoard}
         >
           <PlusIcon size={12} />
         </button>
+        {!mayCreateBoard && <span id={reasonId} className="sr-only">{REASONS.createBoard}</span>}
       </div>
 
       {isCreating && (

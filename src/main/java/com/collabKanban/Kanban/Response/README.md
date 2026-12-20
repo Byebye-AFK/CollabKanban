@@ -12,14 +12,16 @@ one place, `Boards/BoardMapper`; cards are also mapped by
 ## Interface
 | Class | Fields |
 |---|---|
-| `BoardResponse` | `Long teamId`, `Long boardId`, `Long position`, `String name`, `List<ColumResponse> columns` |
+| `BoardResponse` | `Long teamId`, `String teamName`, `TeamRole myRole`, `Boolean isManager`, `Boolean canEdit`, `Boolean canManage`, `Long boardId`, `Long position`, `String name`, `List<ColumResponse> columns`, kanban fields |
 | `ColumResponse` | `Long position`, `Long columnId`, `String name`, `List<CardResponse> cards` |
 | `CardResponse` | `Long cardId`, `String title`, `String description`, `Long position`, `Long assignedTo`, `Long version` |
-| `RoleResponse` | `Long userId`, `Long workSpaceId`, `Role role`; constructor `RoleResponse(Long, Long, Role)` |
+| `TeamMemberResponse` | `userId`, `userName`, `userEmail`, `TeamRole role`, `Instant addedAt` |
+| `TeamCapabilities` | `canManageTeam`, `canCreateBoard`, `canDelete` |
+| `WorkspaceCapabilities` | `canManageWorkspace`, `canDeleteWorkspace`, `canCreateTeam`, `canCreateBoardWithNewTeam` |
 | `TeamMemberRes` | `Long userId`, `Long teamId` |
-| `TeamResponse` | `Long teamId`, `String teamName`, `int count`, `List<UserResponse> members` |
+| `TeamResponse` | `Long teamId`, `String teamName`, `int count`, `TeamRole myRole`, `List<TeamMemberResponse> members`, `TeamCapabilities capabilities` |
 | `UserResponse` | `Long userId`, `String userName`, `String userEmail` |
-| `WorkSpaceResponse` | `Long workSpaceId`, `String name`, `Role role`, `List<UserResponse> members`, `List<BoardResponse> boards`, `List<TeamResponse> teams` |
+| `WorkSpaceResponse` | `workSpaceId`, `name`, `Boolean isManager`, `Boolean isOwner`, `UserResponse me`, `capabilities`, `members`, `managers`, `teams`, `boards` (boxed Booleans keep the JSON names `isManager`/`isOwner`) |
 
 ## Invariants
 - `columns` and `cards` are always sorted by `position` (nulls last, then id).
@@ -28,8 +30,6 @@ one place, `Boards/BoardMapper`; cards are also mapped by
   `CardResponse.version` is the card's `@Version`; clients send it back on
   move so stale copies get 409.
 - No response carries a password or a JPA entity.
-- `RoleResponse` declares only its all-args constructor, so it has no no-args
-  constructor.
 
 ## Side Effects
 - None. These are pure data holders.

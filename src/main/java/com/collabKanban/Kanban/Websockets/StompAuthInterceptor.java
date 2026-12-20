@@ -35,8 +35,7 @@ import java.util.regex.Pattern;
  *
  *  - CONNECT must carry "Authorization: Bearer <jwt>"; the user is attached
  *    to the session so later frames know who sent them.
- *  - SUBSCRIBE is allowed only to /topic/board/{boardId} for a member of
- *    that board's workspace.
+ *  - SUBSCRIBE is allowed only to /topic/board/{boardId} for a manager of the board's workspace or anyone on its team.
  *  - SEND is refused: the socket is receive-only, and with no application
  *    prefix a SEND to /topic would otherwise reach every subscriber.
  *
@@ -58,13 +57,15 @@ public class StompAuthInterceptor implements ChannelInterceptor {
     private final MyuserDetailsService userDetailsService;
     private final BoardRepo boardRepo;
     private final AccessPolicy accessPolicy;
+    private final StompSessionUsers sessionUsers;
 
     public StompAuthInterceptor(JwtService jwtService, MyuserDetailsService userDetailsService,
-                                BoardRepo boardRepo, AccessPolicy accessPolicy) {
+                                BoardRepo boardRepo, AccessPolicy accessPolicy, StompSessionUsers sessionUsers) {
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
         this.boardRepo = boardRepo;
         this.accessPolicy = accessPolicy;
+        this.sessionUsers = sessionUsers;
     }
 
     @Override
@@ -77,7 +78,10 @@ public class StompAuthInterceptor implements ChannelInterceptor {
 
         StompCommand command = accessor.getCommand();
         if (command == StompCommand.CONNECT || command == StompCommand.STOMP) {
-            accessor.setUser(authenticate(accessor));
+            UsernamePasswordAuthenticationToken auth = authenticate(accessor);
+            accessor.setUser(auth);
+            // Remember who is behind this session, for BoardFrameGuard on the outbound channel.
+            sessionUser(auth).ifPresent(u -> sessionUsers.put(accessor.getSessionId(), u));
         } else if (command == StompCommand.SUBSCRIBE) {
             authorizeSubscribe(accessor);
         } else if (command == StompCommand.SEND) {
@@ -124,7 +128,7 @@ public class StompAuthInterceptor implements ChannelInterceptor {
                 .orElseThrow(() -> new AccessDeniedException("Board not found"));
 
         if (!accessPolicy.canReadBoard(user, board)) {
-            throw new AccessDeniedException("You are not a member of this board's workspace");
+            throw new AccessDeniedException("You do not have access to this board");
         }
     }
 

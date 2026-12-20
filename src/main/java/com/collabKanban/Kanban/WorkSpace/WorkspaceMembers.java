@@ -27,6 +27,7 @@ public class WorkspaceMembers {
     private Workspace workspace;
 
     @Enumerated(EnumType.STRING)
-    private Role role;
+    @Column(nullable = false)
+    private WorkspaceRole role = WorkspaceRole.MANAGER;
 
 }

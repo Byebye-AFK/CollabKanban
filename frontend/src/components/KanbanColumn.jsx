@@ -10,7 +10,7 @@ const STAGGER_MS = 40
 const MAX_STAGGER_STEPS = 8
 
 /** The column's ⋯ menu: set its type, hide it into the side panel, or delete it. */
-function ColumnMenu({ column, onHide, onDelete, onChangeType }) {
+function ColumnMenu({ column, onHide, onDelete, onChangeType, readOnly }) {
   const [isOpen, setOpen] = useState(false)
   const rootRef = useRef(null)
   const close = useCallback(() => setOpen(false), [])
@@ -28,8 +28,8 @@ function ColumnMenu({ column, onHide, onDelete, onChangeType }) {
       </button>
       {isOpen && (
         <div className="ui-menu" role="menu">
-          <div className="ui-menu-label">Column type</div>
-          {COLUMN_TYPES.map(t => (
+          {!readOnly && <div className="ui-menu-label">Column type</div>}
+          {!readOnly && COLUMN_TYPES.map(t => (
             <button
               key={t.id}
               role="menuitemradio"
@@ -40,12 +40,12 @@ function ColumnMenu({ column, onHide, onDelete, onChangeType }) {
               {column.type === t.id && <CheckIcon size={13} className="brd-menu-check" />}
             </button>
           ))}
-          <div className="ui-menu-sep" />
+          {!readOnly && <div className="ui-menu-sep" />}
           <button role="menuitem" onClick={() => { close(); onHide?.(column.columnId) }}>
             <EyeOffIcon size={14} /> Hide column
           </button>
-          <div className="ui-menu-sep" />
-          <button
+          {!readOnly && <div className="ui-menu-sep" />}
+          {!readOnly && <button
             role="menuitem"
             className="is-danger"
             onClick={() => {
@@ -56,7 +56,7 @@ function ColumnMenu({ column, onHide, onDelete, onChangeType }) {
             }}
           >
             <TrashIcon size={14} /> Delete column
-          </button>
+          </button>}
         </div>
       )}
     </div>
@@ -89,12 +89,13 @@ export default function KanbanColumn({
   onMoveCard,
   onDragStart,
   onDragEnd,
+  readOnly = false,
 }) {
   const [hoverSlot, setHoverSlot] = useState(null)
   const [showAddCard, setShowAddCard] = useState(false)
 
   const status = statusOf(column)
-  const untyped = !column.type && !column._isOptimistic
+  const untyped = !readOnly && !column.type && !column._isOptimistic
   const cards = column.cards ?? []
 
   // Cards are filtered for display only — slot indices stay anchored to
@@ -121,6 +122,8 @@ export default function KanbanColumn({
     fromThisColumn && dragIndex >= 0 && (slot === dragIndex || slot === dragIndex + 1)
 
   const allowDrop = (e, slot) => {
+    // Read-only: no preventDefault, so the browser never treats this as a drop target.
+    if (readOnly) return
     e.preventDefault()
     e.dataTransfer.dropEffect = 'move'
     setHoverSlot(isNoop(slot) ? null : slot)
@@ -138,6 +141,7 @@ export default function KanbanColumn({
   }
 
   const handleDrop = (e, slot) => {
+    if (readOnly) return
     e.preventDefault()
     e.stopPropagation()
     setHoverSlot(null)
@@ -209,15 +213,18 @@ export default function KanbanColumn({
               onHide={onHideColumn}
               onDelete={onDeleteColumn}
               onChangeType={onChangeColumnType}
+              readOnly={readOnly}
             />
-            <button
-              className="ui-iconbtn is-sm"
-              onClick={() => setShowAddCard(true)}
-              aria-label={`Add card to ${column.name}`}
-              title="Add card"
-            >
-              <PlusIcon size={14} />
-            </button>
+            {!readOnly && (
+              <button
+                className="ui-iconbtn is-sm"
+                onClick={() => setShowAddCard(true)}
+                aria-label={`Add card to ${column.name}`}
+                title="Add card"
+              >
+                <PlusIcon size={14} />
+              </button>
+            )}
           </div>
         </header>
 
@@ -266,6 +273,7 @@ export default function KanbanColumn({
                     query={query}
                     landed={landedCardId === card.cardId}
                     showDescription={showDescription}
+                    readOnly={readOnly}
                     onDelete={onDeleteCard}
                     onDragStart={onDragStart}
                     onDragEnd={onDragEnd}
@@ -279,7 +287,7 @@ export default function KanbanColumn({
           {visible.length === 0 && (
             q
               ? <div className="brd-col-empty">No matching cards</div>
-              : (
+              : readOnly ? <div className="brd-col-empty">No cards</div> : (
                 <button
                   className="brd-col-empty is-action"
                   onClick={() => setShowAddCard(true)}
@@ -293,7 +301,7 @@ export default function KanbanColumn({
         </div>
       </section>
 
-      {showAddCard && (
+      {!readOnly && showAddCard && (
         <CreateCardModal
           columnId={column.columnId}
           columnName={column.name}

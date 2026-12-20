@@ -13,6 +13,7 @@ import com.collabKanban.Kanban.Response.ColumResponse;
 import com.collabKanban.Kanban.Team.Team;
 import com.collabKanban.Kanban.Team.TeamMemberRepo;
 import com.collabKanban.Kanban.Team.TeamMembers;
+import com.collabKanban.Kanban.Team.TeamRole;
 import com.collabKanban.Kanban.Team.TeamRepo;
 import com.collabKanban.Kanban.UserSpace.UserRepo;
 import com.collabKanban.Kanban.UserSpace.Users;
@@ -72,7 +73,7 @@ class WorkspaceDeletionTest {
 
     @Test
     void ownerDeleteRemovesBoardsTeamsCardsAndMemberships() {
-        Fixture fixture = seed(true);
+        Fixture fixture = seed();
         signIn(fixture.owner());
 
         workspaceService.deleteWorkspace(fixture.workspaceId());
@@ -88,8 +89,8 @@ class WorkspaceDeletionTest {
     }
 
     @Test
-    void memberCannotDeleteTheWorkspace() {
-        Fixture fixture = seed(true);
+    void teamMemberCannotDeleteTheWorkspace() {
+        Fixture fixture = seed();
         signIn(fixture.other());
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
@@ -103,7 +104,7 @@ class WorkspaceDeletionTest {
 
     @Test
     void deleteBoardLeavesTheWorkspaceAndTeam() {
-        Fixture fixture = seed(true);
+        Fixture fixture = seed();
         signIn(fixture.owner());
 
         boardService.deleteBoard(fixture.boardId());
@@ -118,7 +119,7 @@ class WorkspaceDeletionTest {
 
     @Test
     void concurrentColumnCreatesDoNotShareAPosition() throws Exception {
-        Fixture fixture = seed(false);
+        Fixture fixture = seed();
         signIn(fixture.owner());
         int writers = 8;
         ExecutorService pool = Executors.newFixedThreadPool(writers);
@@ -161,7 +162,7 @@ class WorkspaceDeletionTest {
         }
     }
 
-    private Fixture seed(boolean withTeam) {
+    private Fixture seed() {
         String suffix = UUID.randomUUID().toString();
         return new TransactionTemplate(transactions).execute(status -> {
             Users owner = user("Owner " + suffix, "owner-" + suffix + "@example.com");
@@ -169,30 +170,27 @@ class WorkspaceDeletionTest {
 
             Workspace workspace = new Workspace();
             workspace.setName("Workspace " + suffix);
+            workspace.setOwner(owner);
             workspace = workspaceRepo.save(workspace);
 
-            membership(owner, workspace, Role.OWNER);
-            membership(other, workspace, Role.MEMBER);
+            // The owner is the workspace's manager; "other" is only a plain Member of the team.
+            membership(owner, workspace);
 
-            Team team = null;
-            if (withTeam) {
-                team = new Team();
-                team.setName("Team " + suffix);
-                team.setWorkspaces(workspace);
-                team = teamRepo.save(team);
-                TeamMembers link = new TeamMembers();
-                link.setMembers(other);
-                link.setTeams(team);
-                teamMemberRepo.save(link);
-            }
+            Team team = new Team();
+            team.setName("Team " + suffix);
+            team.setWorkspaces(workspace);
+            team = teamRepo.save(team);
+            TeamMembers link = new TeamMembers();
+            link.setMembers(other);
+            link.setTeams(team);
+            link.setRole(TeamRole.MEMBER);
+            teamMemberRepo.save(link);
 
             Board board = new Board();
             board.setName("Board " + suffix);
             board.setWorkspace(workspace);
             board.setPosition(1L);
-            if (team != null) {
-                board.setTeam(team);
-            }
+            board.setTeam(team);
             board = boardRepo.save(board);
 
             Colum column = new Colum();
@@ -209,7 +207,7 @@ class WorkspaceDeletionTest {
             card = cardRepo.save(card);
 
             return new Fixture(owner, other, workspace.getWorkspaceId(),
-                    team == null ? null : team.getTeamId(), board.getBoardId(),
+                    team.getTeamId(), board.getBoardId(),
                     column.getColumnId(), card.getCardId());
         });
     }
@@ -222,11 +220,11 @@ class WorkspaceDeletionTest {
         return userRepo.save(user);
     }
 
-    private void membership(Users user, Workspace workspace, Role role) {
+    private void membership(Users user, Workspace workspace) {
         WorkspaceMembers membership = new WorkspaceMembers();
         membership.setUser(user);
         membership.setWorkspace(workspace);
-        membership.setRole(role);
+        membership.setRole(WorkspaceRole.MANAGER);
         workspaceMemberRepo.save(membership);
     }
 
@@ -240,6 +238,7 @@ class WorkspaceDeletionTest {
     private Team team(Long teamId) {
         Team team = new Team();
         team.setTeamId(teamId);
+        team.setVersion(0L); // a versioned entity with a null version is rejected as "detached"
         return team;
     }
 

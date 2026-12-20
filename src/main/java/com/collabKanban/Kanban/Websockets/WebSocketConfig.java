@@ -21,10 +21,12 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final String frontendOrigin;
 
     private final StompAuthInterceptor stompAuthInterceptor;
+    private final BoardFrameGuard boardFrameGuard;
 
-    public WebSocketConfig(StompAuthInterceptor stompAuthInterceptor,
+    public WebSocketConfig(StompAuthInterceptor stompAuthInterceptor, BoardFrameGuard boardFrameGuard,
                            @Value("${app.frontend-url}") String frontendUrl) {
         this.stompAuthInterceptor = stompAuthInterceptor;
+        this.boardFrameGuard = boardFrameGuard;
         this.frontendOrigin = frontendUrl.replaceAll("/+$", "");
     }
 
@@ -41,5 +43,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
         registration.interceptors(stompAuthInterceptor);
+    }
+
+    /** Every frame to a board topic is re-checked against the subscriber's current access. */
+    @Override
+    public void configureClientOutboundChannel(ChannelRegistration registration) {
+        registration.interceptors(boardFrameGuard);
     }
 }

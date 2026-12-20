@@ -5,16 +5,16 @@
 // Boards page and live in ./library.
 //
 // Per team the payload carries an id, a name, a member count and the
-// members themselves; per workspace, the people who belong to it
-// (normalised upstream to `{userId, name, email}`). Together those are
-// enough to offer "add from this workspace" — POST /team/addMember
-// takes one `{teamId, userId}` at a time.
+// members themselves (with their role); per workspace, the people who
+// belong to it (normalised upstream to `{userId, name, email}`).
+// Together those are enough to offer "add from this workspace" —
+// POST /team/addMember takes one `{teamId, userId, role}` at a time.
+// Who may do what comes from the server's flags (see ./capabilities).
 
 import { filterBy, sortBy } from './library'
 import { request } from './client'
-
-/** Roles the server lets change a team's membership. */
-const TEAM_MANAGER_ROLES = ['OWNER', 'ADMIN']
+import { canCreateTeam } from './capabilities'
+import { DEFAULT_TEAM_ROLE } from './roleLabels'
 
 /**
  * Flattens every workspace's teams into one list, each team carrying
@@ -34,7 +34,11 @@ export function flattenTeams(workspaces = []) {
       workspaceId: workspace.workspaceId,
       workspaceName: workspace.name,
       workspacePeople: workspace.people || [],
-      role: workspace.role,
+      myRole: team.myRole ?? null,
+      capabilities: team.capabilities || {},
+      isManager: workspace.isManager === true,
+      me: workspace.me ?? null,
+      workspaceCapabilities: workspace.capabilities || {},
     })),
   )
 }
@@ -73,11 +77,6 @@ export function filterTeams(teams = [], query = '') {
 
 // ── Membership ───────────────────────────────────────────────
 
-/** Mirrors the server's check, so the UI only offers what will succeed. */
-export function canManageTeam(role) {
-  return TEAM_MANAGER_ROLES.includes(role)
-}
-
 /**
  * Workspace people who could join this team: not already on it, and
  * carrying a real id to submit. Sorted by name for scanning.
@@ -93,8 +92,8 @@ function postJson(path, body) {
   return request(path, { method: 'POST', body })
 }
 
-function addTeamMember(teamId, userId) {
-  return postJson('/team/addMember', { teamId, userId })
+function addTeamMember(teamId, userId, role) {
+  return postJson('/team/addMember', { teamId, userId, role })
 }
 
 /**
@@ -103,12 +102,12 @@ function addTeamMember(teamId, userId) {
  *
  * @returns {Promise<{added: number[], failed: {userId: number, message: string}[]}>}
  */
-export async function addTeamMembers(teamId, userIds = []) {
+export async function addTeamMembers(teamId, userIds = [], role = DEFAULT_TEAM_ROLE) {
   const added = []
   const failed = []
   for (const userId of userIds) {
     try {
-      await addTeamMember(teamId, userId)
+      await addTeamMember(teamId, userId, role)
       added.push(userId)
     } catch (err) {
       failed.push({ userId, message: err.message || 'Could not add this member.' })
@@ -160,15 +159,14 @@ export function withTeamMembers(workspace, teamId, people = []) {
 
 // ── Creating teams ───────────────────────────────────────────
 // POST /team/add takes `{teamName, workSpaceId}` (the server's
-// spelling) and adds the caller as the team's first member. The server
-// only lets OWNER or ADMIN create teams (403 otherwise), so the UI only
-// offers workspaces the user owns or admins: the same rule as adding
-// members, so a new team is never one its creator cannot then staff.
+// spelling) and makes the caller the team's first Team Leader. Only
+// workspace managers may (403 otherwise), so the UI only offers
+// workspaces whose capabilities.canCreateTeam is set.
 
 /** Workspaces the user may create a team in, sorted by name. */
 export function teamHomes(workspaces = []) {
   return workspaces
-    .filter(w => w.workspaceId != null && canManageTeam(w.role))
+    .filter(w => w.workspaceId != null && canCreateTeam(w))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
@@ -183,4 +181,27 @@ export async function createTeam({ name, workspaceId } = {}) {
   if (!teamName) throw new Error('Give the team a name.')
   if (workspaceId == null) throw new Error('Pick a workspace for the team.')
   return postJson('/team/add', { teamName, workSpaceId: workspaceId })
+}
+
+// ── Managing a team ──────────────────────────────────────────
+// Each call rejects with the server's own message (for example the 409
+// "A team needs at least one Team Leader…"), which the dialogs show
+// inline.
+
+/** PUT /team/{teamId}/members/{userId}/role */
+export function changeMemberRole(teamId, userId, role) {
+  return request(`/team/${teamId}/members/${userId}/role`, { method: 'PUT', body: { role } })
+}
+
+/** DELETE /team/removeMember. Also how you leave a team yourself. */
+export function removeTeamMember(teamId, userId) {
+  return request('/team/removeMember', { method: 'DELETE', body: { userId, teamId } })
+}
+
+/**
+ * DELETE /team/{teamId}?confirm=<exact name>. The caller must have
+ * typed the team's name; the server checks it again.
+ */
+export function deleteTeam(teamId, confirmName) {
+  return request(`/team/${teamId}?confirm=${encodeURIComponent(confirmName)}`, { method: 'DELETE' })
 }

@@ -24,11 +24,11 @@ import BoardsPage from '../BoardsPage'
 const workspace = {
   workspaceId: 1,
   name: 'Product Core',
-  role: 'OWNER',
+  isManager: true,
   members: ['Sara Nolan'],
   teams: [],
   boards: [
-    { boardId: 1, name: 'Sprint 24', cards: 34, done: 24 },
+    { boardId: 1, name: 'Sprint 24', cards: 34, done: 24, canManage: true, canEdit: true },
     { boardId: 2, name: 'Roadmap', cards: 18, done: 11 },
   ],
 }
@@ -190,9 +190,19 @@ describe('BoardsPage', () => {
     confirm.mockRestore()
   })
 
-  test('hides delete for a viewer', async () => {
+  test('hides delete on boards the server does not let the caller manage', async () => {
+    getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
+    render(<BoardsPage user={{ name: 'Swathesh' }} />)
+
+    await screen.findByRole('heading', { name: 'Sprint 24' })
+    // Roadmap carries no canManage flag: missing means no.
+    expect(screen.getByRole('button', { name: 'Delete Sprint 24' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete Roadmap' })).not.toBeInTheDocument()
+  })
+
+  test('hides delete for a member who can edit but not manage', async () => {
     getDashboard.mockResolvedValue({
-      workspaces: [{ ...workspace, role: 'VIEWER' }],
+      workspaces: [{ ...workspace, isManager: false, boards: [{ boardId: 1, name: 'Sprint 24', canEdit: true, canManage: false, myRole: 'MEMBER' }] }],
       stats: {},
     })
     render(<BoardsPage user={{ name: 'Swathesh' }} />)
