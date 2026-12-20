@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { login, signUp, signInWithGoogle } from '../api/authApi'
 import './LoginModal.css'
 
-export default function LoginModal({ onClose, onLogin }) {
+export default function LoginModal({ onClose, onLogin, notice = null }) {
   const [mode, setMode] = useState('login') // 'login' | 'signup'
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -49,6 +49,8 @@ export default function LoginModal({ onClose, onLogin }) {
         <div className="lm-subtitle">
           {mode === 'login' ? 'Sign in to access your boards.' : 'Start organizing your work in minutes.'}
         </div>
+
+        {notice && <div className="lm-subtitle" role="status">{notice}</div>}
 
         <button className="lm-google" onClick={signInWithGoogle}>
           <svg width="16" height="16" viewBox="0 0 18 18">

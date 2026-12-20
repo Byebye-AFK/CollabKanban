@@ -10,6 +10,7 @@ function go(url) {
 
 beforeEach(() => {
   localStorage.clear()
+  sessionStorage.clear()
   go('/')
 })
 afterEach(() => vi.useRealTimers())
@@ -47,7 +48,8 @@ describe('readUrlIntent', () => {
     vi.setSystemTime(1_700_000_000_000)
     go(`/invite#${TOKEN}`)
     expect(readUrlIntent()).toEqual({ type: 'invite', token: TOKEN })
-    expect(JSON.parse(localStorage.getItem(KEY))).toEqual({ token: TOKEN, savedAt: 1_700_000_000_000 })
+    expect(JSON.parse(sessionStorage.getItem(KEY))).toEqual({ token: TOKEN, savedAt: 1_700_000_000_000 })
+    expect(localStorage.getItem(KEY)).toBeNull()
     expect(window.location.pathname).toBe('/')
     expect(window.location.hash).toBe('')
   })
@@ -60,7 +62,7 @@ describe('readUrlIntent', () => {
   ])('invite with %s token is invalid and not stored', (_, token) => {
     go(`/invite#${token}`)
     expect(readUrlIntent()).toEqual({ type: 'invalid-invite' })
-    expect(localStorage.getItem(KEY)).toBeNull()
+    expect(sessionStorage.getItem(KEY)).toBeNull()
     expect(window.location.pathname).toBe('/')
   })
 
@@ -85,27 +87,27 @@ describe('pending invite', () => {
   })
 
   test('returns a fresh token', () => {
-    localStorage.setItem(KEY, JSON.stringify({ token: TOKEN, savedAt: Date.now() - 59 * 60 * 1000 }))
+    sessionStorage.setItem(KEY, JSON.stringify({ token: TOKEN, savedAt: Date.now() - 59 * 60 * 1000 }))
     expect(readPendingInvite()).toBe(TOKEN)
   })
 
   test('expires after an hour and clears the entry', () => {
-    localStorage.setItem(KEY, JSON.stringify({ token: TOKEN, savedAt: Date.now() - 60 * 60 * 1000 }))
+    sessionStorage.setItem(KEY, JSON.stringify({ token: TOKEN, savedAt: Date.now() - 60 * 60 * 1000 }))
     expect(readPendingInvite()).toBeNull()
-    expect(localStorage.getItem(KEY)).toBeNull()
+    expect(sessionStorage.getItem(KEY)).toBeNull()
   })
 
   test('discards corrupt or malformed entries', () => {
-    localStorage.setItem(KEY, 'not json')
+    sessionStorage.setItem(KEY, 'not json')
     expect(readPendingInvite()).toBeNull()
-    expect(localStorage.getItem(KEY)).toBeNull()
-    localStorage.setItem(KEY, JSON.stringify({ token: 5, savedAt: 'x' }))
+    expect(sessionStorage.getItem(KEY)).toBeNull()
+    sessionStorage.setItem(KEY, JSON.stringify({ token: 5, savedAt: 'x' }))
     expect(readPendingInvite()).toBeNull()
-    expect(localStorage.getItem(KEY)).toBeNull()
+    expect(sessionStorage.getItem(KEY)).toBeNull()
   })
 
   test('clearPendingInvite removes it', () => {
-    localStorage.setItem(KEY, JSON.stringify({ token: TOKEN, savedAt: Date.now() }))
+    sessionStorage.setItem(KEY, JSON.stringify({ token: TOKEN, savedAt: Date.now() }))
     clearPendingInvite()
     expect(readPendingInvite()).toBeNull()
   })

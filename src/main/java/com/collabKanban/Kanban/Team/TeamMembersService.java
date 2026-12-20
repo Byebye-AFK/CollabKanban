@@ -4,6 +4,8 @@ import com.collabKanban.Kanban.Access.AccessChangedEvent;
 import com.collabKanban.Kanban.Access.AccessPolicy;
 import com.collabKanban.Kanban.Access.LeadershipService;
 import com.collabKanban.Kanban.DTO.TeamMemberCreateReq;
+import com.collabKanban.Kanban.Invite.BoardInviteRepo;
+import com.collabKanban.Kanban.Invite.JoinRequestRepo;
 import com.collabKanban.Kanban.Response.TeamMemberRes;
 import com.collabKanban.Kanban.Response.TeamResponse;
 import com.collabKanban.Kanban.UserSpace.UserRepo;
@@ -33,10 +35,15 @@ public class TeamMembersService {
     private final WorkspaceAccess access;
     private final LeadershipService leadership;
     private final ApplicationEventPublisher events;
+    private final BoardInviteRepo inviteRepo;
+    private final JoinRequestRepo joinRequestRepo;
 
     public TeamMembersService(TeamMemberRepo repo, TeamRepo teamRepo, UserRepo userRepo,
                               AccessPolicy policy, WorkspaceAccess access, LeadershipService leadership,
-                              ApplicationEventPublisher events) {
+                              ApplicationEventPublisher events, BoardInviteRepo inviteRepo,
+                              JoinRequestRepo joinRequestRepo) {
+        this.inviteRepo = inviteRepo;
+        this.joinRequestRepo = joinRequestRepo;
         this.repo = repo;
         this.teamRepo = teamRepo;
         this.userRepo = userRepo;
@@ -78,6 +85,8 @@ public class TeamMembersService {
         newMember.setAddedBy(caller);
         newMember.setAddedAt(Instant.now());
         repo.save(newMember);
+        // Added by hand: any request they had for this team (waiting or declined) no longer means anything.
+        joinRequestRepo.deleteOf(user, team.getTeamId());
         teamRepo.recount(team.getTeamId());
 
         log.info("team_member_added team={} user={} role={} by={}",
@@ -108,6 +117,8 @@ public class TeamMembersService {
 
         teamRepo.deleteByUserandTeam(user, team);
         teamRepo.recount(team.getTeamId());
+        // Their share links for this team die with their place on it.
+        inviteRepo.deleteByTeamAndCreator(team.getTeamId(), user);
 
         log.info("team_member_removed team={} user={} by={}", team.getTeamId(), user.getUserId(), caller.getUserId());
         events.publishEvent(new AccessChangedEvent(user.getUserId()));

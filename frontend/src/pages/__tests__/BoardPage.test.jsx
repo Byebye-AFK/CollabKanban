@@ -105,3 +105,24 @@ describe('BoardPage permissions', () => {
     expect(screen.getByRole('button', { name: 'Add people' })).toBeEnabled()
   })
 })
+
+describe('BoardPage sharing', () => {
+  test('a board you can share shows the invite button, which opens the dialog', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event')
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => [] })))
+    renderPage({ canEdit: true, canShare: true, canInviteDirectly: true, grantableRoles: ['MEMBER', 'VIEWER'] })
+    await userEvent.click(screen.getByRole('button', { name: 'Invite to team Design' }))
+    expect(await screen.findByRole('dialog', { name: 'Invite to team Design' })).toBeInTheDocument()
+    vi.unstubAllGlobals()
+  })
+
+  test('no invite button without canShare', () => {
+    renderPage({ canEdit: true, canShare: false })
+    expect(screen.queryByRole('button', { name: /Invite to team/ })).not.toBeInTheDocument()
+  })
+
+  test('no invite button when the flag is missing', () => {
+    renderPage({ canEdit: true })
+    expect(screen.queryByRole('button', { name: /Invite to team/ })).not.toBeInTheDocument()
+  })
+})

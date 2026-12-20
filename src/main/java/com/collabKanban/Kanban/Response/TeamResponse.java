@@ -17,4 +17,6 @@ public class TeamResponse {
     private TeamRole myRole;
     private List<TeamMemberResponse> members;
     private TeamCapabilities capabilities;
+    // Unexpired join requests waiting for a decision; 0 unless the caller can manage this team.
+    private int pendingRequests;
 }

@@ -448,3 +448,26 @@ describe('TeamsPage', () => {
     })
   })
 })
+
+describe('TeamsPage join requests', () => {
+  test('the badge opens the inbox and a decision refreshes the teams', async () => {
+    const withPending = { ...workspace, teams: [{ ...workspace.teams[0], id: 7, pendingRequests: 1 }] }
+    getDashboard.mockResolvedValue({ workspaces: [withPending], stats: {} })
+    const fetchMock = vi.fn(async (url, opts = {}) => {
+      const ok = body => ({ ok: true, status: 200, json: async () => body })
+      if (String(url).endsWith('/teams/7/join-requests')) {
+        return ok([{ requestId: 3, user: { userId: 9, userName: 'Bob', userEmail: 'b@x.io' }, requestedRole: 'MEMBER', invitedBy: null, version: 1 }])
+      }
+      return ok({})
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<TeamsPage user={{ name: 'Swathesh' }} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: '1 pending request for Design' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Join requests' })
+    const calls = getDashboard.mock.calls.length
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Approve Bob' }))
+    await waitFor(() => expect(getDashboard.mock.calls.length).toBeGreaterThan(calls))
+    vi.unstubAllGlobals()
+  })
+})

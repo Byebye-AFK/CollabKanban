@@ -1,5 +1,5 @@
 import React from 'react'
-import { describe, test, expect, vi, beforeEach } from 'vitest'
+import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -80,5 +80,25 @@ describe('DashboardPage workspace access', () => {
     const dialog = await open(ws({ isManager: true, isOwner: true, capabilities: { canDeleteWorkspace: true } }))
 
     expect(within(dialog).getByRole('button', { name: 'Delete workspace' })).toBeInTheDocument()
+  })
+})
+
+describe('DashboardPage your requests', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  test('shows pending requests from the server', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true, status: 200,
+      json: async () => [{ requestId: 1, teamId: 7, teamName: 'Design', boardName: 'Sprint', status: 'PENDING' }],
+    })))
+    render(<DashboardPage user={{ name: 'Ann', email: 'ann@example.com' }} onNavigate={() => {}} />)
+    expect(await screen.findByText('Waiting for approval to join Design')).toBeInTheDocument()
+  })
+
+  test('is hidden when there are none', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => [] })))
+    render(<DashboardPage user={{ name: 'Ann', email: 'ann@example.com' }} onNavigate={() => {}} />)
+    await screen.findByText(/Ann/)
+    expect(screen.queryByText('Your requests')).not.toBeInTheDocument()
   })
 })

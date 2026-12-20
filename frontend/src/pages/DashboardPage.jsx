@@ -8,6 +8,7 @@ import { BoardIcon, Chevron, WarnIcon } from '../components/shell/icons'
 import Modal from '../components/ui/Modal'
 import StatCards from '../components/dashboard/StatCards'
 import GraphView from '../components/dashboard/GraphView'
+import MyRequests from '../components/invites/MyRequests'
 import WorkspaceList from '../components/dashboard/WorkspaceList'
 import CreateWorkspaceModal from '../components/dashboard/CreateWorkspaceModal'
 import useScrollSpy from '../hooks/useScrollSpy'
@@ -231,6 +232,8 @@ export default function DashboardPage({
             </h1>
             <p className="app-subtitle">Here's where your workspaces stand.</p>
           </header>
+
+          <MyRequests />
 
           <div ref={statsRef}>
             <StatCards

@@ -71,3 +71,7 @@ from the loaded managers.
 ## Verification
 - `WorkspaceServiceTest`, `WorkspaceMemberServiceTest`, `WorkspaceAccessTest`,
   `WorkspaceDeletionTest`, `PerTeamRolesIntegrationTest`. Run: `mvn test`.
+
+## Join requests in the listing
+`GET /workspace/mine` sets `pendingRequests` on each team the caller can manage (unexpired PENDING join requests,
+from one grouped query, `JoinRequestRepo.countPendingForManager`); other teams get 0. See `Invite/README.md`.

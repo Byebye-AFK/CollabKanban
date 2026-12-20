@@ -17,6 +17,10 @@ public class BoardResponse {
     private Boolean isManager;
     private Boolean canEdit;
     private Boolean canManage;
+    // Share links: may the caller make one, would it join people at once, and which roles may it carry.
+    private Boolean canShare;
+    private Boolean canInviteDirectly;
+    private List<TeamRole> grantableRoles;
     private Long boardId;
     private Long position;
     private String name;

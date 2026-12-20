@@ -4,14 +4,15 @@ import { useBoardTeam } from '../hooks/useBoardTeam'
 import AppShell from '../components/shell/AppShell'
 import PageHeader from '../components/shell/PageHeader'
 import GooeyInput from '../components/ui/GooeyInput'
-import { BoardIcon, PlusIcon, RefreshIcon, TrashIcon, WarnIcon } from '../components/shell/icons'
+import { BoardIcon, InviteIcon, PlusIcon, RefreshIcon, TrashIcon, WarnIcon } from '../components/shell/icons'
 import KanbanBoard from '../components/KanbanBoard'
 import BoardMembers from '../components/board/BoardMembers'
 import DisplayMenu from '../components/board/DisplayMenu'
 import KanbanModeToggle from '../components/board/KanbanModeToggle'
 import AddTeamMembersModal from '../components/teams/AddTeamMembersModal'
 import { deleteBoard } from '../api/boardApi'
-import { canEditBoard, canManageBoard, REASONS } from '../api/capabilities'
+import ShareDialog from '../components/invites/ShareDialog'
+import { canEditBoard, canManageBoard, canShareBoard, REASONS } from '../api/capabilities'
 import { getCachedWorkspaces, forgetBoard, forgetVisit } from '../api/dashboardApi'
 import { BOARD_VIEWS, filterColumnsByView } from '../api/boardStatus'
 import { getHidden, toggleHidden, partitionColumns, getDisplay, setDisplay } from '../api/boardPrefsApi'
@@ -73,6 +74,7 @@ export default function BoardPage({
   const { team, canManage, addMembers: addTeamMembers } = useBoardTeam(workspace, board?.teamId)
   const [addingPeople, setAddingPeople] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [notice, setNotice] = useState(null)
 
   const [query, setQuery] = useState('')
@@ -150,6 +152,8 @@ export default function BoardPage({
   // loaded nothing is shown, so nothing is offered either.
   const canEdit = canEditBoard(board)
   const canDelete = canManageBoard(board)
+  const canShare = canShareBoard(board)
+  const teamName = team?.name || board?.teamName || 'this team'
 
   const handleDeleteBoard = async () => {
     if (!window.confirm(`Delete "${title}" and all of its columns and cards?`)) return
@@ -235,6 +239,17 @@ export default function BoardPage({
             View only
           </span>
         )}
+        {canShare && (
+          <button
+            type="button"
+            className="ui-iconbtn"
+            aria-label={`Invite to team ${teamName}`}
+            title={`Invite to team ${teamName}`}
+            onClick={() => setSharing(true)}
+          >
+            <InviteIcon size={15} />
+          </button>
+        )}
         {team && (
           <BoardMembers
             teamName={team.name}
@@ -304,6 +319,10 @@ export default function BoardPage({
       </div>
 
       {body}
+
+      {sharing && canShare && (
+        <ShareDialog board={board} teamName={teamName} onClose={() => setSharing(false)} />
+      )}
 
       {addingPeople && team && (
         <AddTeamMembersModal

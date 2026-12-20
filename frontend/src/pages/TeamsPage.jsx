@@ -11,6 +11,7 @@ import AddTeamMembersModal from '../components/teams/AddTeamMembersModal'
 import CreateTeamModal from '../components/teams/CreateTeamModal'
 import TeamMembersModal from '../components/teams/TeamMembersModal'
 import DeleteTeamModal from '../components/teams/DeleteTeamModal'
+import RequestsInbox from '../components/invites/RequestsInbox'
 import { getDashboard } from '../api/dashboardApi'
 import {
   flattenTeams,
@@ -61,6 +62,7 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
   // show what the server last said rather than a stale copy.
   const [managingKey, setManagingKey] = useState(null)
   const [deletingKey, setDeletingKey] = useState(null)
+  const [reviewingKey, setReviewingKey] = useState(null)
 
   const aliveRef = useRef(true)
   const loadedRef = useRef(false)
@@ -118,6 +120,12 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
   )
   const managing = teamByKey(managingKey)
   const deleting = teamByKey(deletingKey)
+  const reviewing = teamByKey(reviewingKey)
+  // Only id and name are used; a stable value keeps the inbox from reloading on every render.
+  const reviewingTeams = useMemo(
+    () => (reviewingKey ? [{ id: reviewing?.id, name: reviewing?.name }] : []),
+    [reviewingKey, reviewing?.id, reviewing?.name],
+  )
 
   const handleChangeRole = async (userId, role) => {
     await changeMemberRole(managing.id, userId, role)
@@ -245,6 +253,7 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
                     largest={largest}
                     onAddMembers={setAddingTo}
                     onManage={() => setManagingKey(key)}
+                    onReviewRequests={() => setReviewingKey(key)}
                   />
                 )}
               />
@@ -277,6 +286,14 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
           team={deleting}
           onConfirm={handleDeleteTeam}
           onClose={() => setDeletingKey(null)}
+        />
+      )}
+
+      {reviewing && (
+        <RequestsInbox
+          teams={reviewingTeams}
+          onClose={() => setReviewingKey(null)}
+          onChanged={load}
         />
       )}
 

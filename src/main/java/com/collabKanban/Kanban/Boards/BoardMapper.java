@@ -51,6 +51,9 @@ final class BoardMapper {
         response.setIsManager(manager);
         response.setCanEdit(AccessPolicy.canEdit(manager, myRole));
         response.setCanManage(AccessPolicy.canManage(manager, myRole));
+        response.setCanShare(AccessPolicy.canShare(manager, myRole));
+        response.setCanInviteDirectly(AccessPolicy.canInviteDirectly(manager, myRole));
+        response.setGrantableRoles(AccessPolicy.grantableRoles(manager, myRole));
         int teamSize = teamSize(team);
         response.setKanbanMode(board.isKanbanModeOn());
         response.setTeamSize(teamSize);

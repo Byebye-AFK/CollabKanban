@@ -2,6 +2,8 @@
 // There is no router, so the few URLs the app understands are read here once
 // at startup: the OAuth callback, an invite link, and a board deep link.
 
+// Kept in sessionStorage: it lasts the tab (a Google sign-in redirects within
+// it) and is gone when the tab closes, so a token is not left on disk.
 const INVITE_KEY = 'kanban_pending_invite'
 const INVITE_MAX_AGE_MS = 60 * 60 * 1000
 // Opaque URL-safe token, 20-128 chars. Anything else is rejected before it is
@@ -22,7 +24,7 @@ function parseBoardId(pathname) {
 
 function saveInvite(token) {
   try {
-    localStorage.setItem(INVITE_KEY, JSON.stringify({ token, savedAt: Date.now() }))
+    sessionStorage.setItem(INVITE_KEY, JSON.stringify({ token, savedAt: Date.now() }))
   } catch {
     // Storage blocked: the invite is lost on reload, but the page still works.
   }
@@ -57,7 +59,7 @@ export function readUrlIntent(loc = window.location) {
 
 export function clearPendingInvite() {
   try {
-    localStorage.removeItem(INVITE_KEY)
+    sessionStorage.removeItem(INVITE_KEY)
   } catch {
     // Nothing stored to clear.
   }
@@ -67,7 +69,7 @@ export function clearPendingInvite() {
 export function readPendingInvite() {
   let saved = null
   try {
-    saved = JSON.parse(localStorage.getItem(INVITE_KEY))
+    saved = JSON.parse(sessionStorage.getItem(INVITE_KEY))
   } catch {
     saved = null
   }

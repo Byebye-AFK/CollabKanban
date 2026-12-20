@@ -51,7 +51,7 @@ class V2PerTeamRolesMigrationTest {
         flyway("1").migrate();
         exec("SET search_path TO " + SCHEMA);
         seedOldShape();
-        flyway(null).migrate();
+        flyway("2").migrate();
     }
 
     @AfterEach

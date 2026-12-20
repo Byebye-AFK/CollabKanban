@@ -30,6 +30,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class WorkspaceServiceTest {
 
+    @Mock com.collabKanban.Kanban.Invite.JoinRequestRepo joinRequestRepo;
     @Mock WorkspaceRepo workspaceRepo;
     @Mock WorkspaceMemberRepo workspaceMemberRepo;
     @Mock BoardService boardService;
@@ -42,7 +43,7 @@ class WorkspaceServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new WorkspaceService(workspaceRepo, workspaceMemberRepo, boardService, teamRepo, access, events);
+        service = new WorkspaceService(workspaceRepo, workspaceMemberRepo, boardService, teamRepo, access, events, joinRequestRepo, java.time.Clock.systemUTC());
         caller = new Users();
         caller.setUserId(7L);
         caller.setName("Ada");

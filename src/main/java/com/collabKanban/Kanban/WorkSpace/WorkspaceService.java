@@ -5,6 +5,7 @@ import com.collabKanban.Kanban.Boards.BoardService;
 import com.collabKanban.Kanban.DTO.CreateWorkspaceReq;
 import com.collabKanban.Kanban.Access.AccessChangedEvent;
 import com.collabKanban.Kanban.Access.AccessPolicy;
+import com.collabKanban.Kanban.Invite.JoinRequestRepo;
 import com.collabKanban.Kanban.Response.BoardResponse;
 import com.collabKanban.Kanban.Response.TeamResponse;
 import com.collabKanban.Kanban.Response.UserResponse;
@@ -41,10 +42,15 @@ public class WorkspaceService {
     private final TeamRepo teamRepo;
     private final WorkspaceAccess access;
     private final ApplicationEventPublisher events;
+    private final JoinRequestRepo joinRequestRepo;
+    private final java.time.Clock clock;
 
     public WorkspaceService(WorkspaceRepo workspaceRepo, WorkspaceMemberRepo workspaceMemberRepo,
                             BoardService boardService, TeamRepo teamRepo, WorkspaceAccess access,
-                            ApplicationEventPublisher events) {
+                            ApplicationEventPublisher events, JoinRequestRepo joinRequestRepo,
+                            java.time.Clock clock) {
+        this.joinRequestRepo = joinRequestRepo;
+        this.clock = clock;
         this.workspaceRepo = workspaceRepo;
         this.workspaceMemberRepo = workspaceMemberRepo;
         this.boardService = boardService;
@@ -112,7 +118,7 @@ public class WorkspaceService {
         access.requireCanDeleteWorkspace(workspace);
 
         Users user = access.currentUser();
-        WorkSpaceResponse response = toWorkspaceResponse(workspace, user);
+        WorkSpaceResponse response = toWorkspaceResponse(workspace, user, Map.of());
 
         List<Board> boards = workspace.getBoards() == null ? List.of() : new ArrayList<>(workspace.getBoards());
         for (Board board : boards) {
@@ -169,8 +175,15 @@ public class WorkspaceService {
             // are then already in the session when the mapping below walks them.
             teamRepo.findAllWithMembers(workspaces);
         }
+        // One grouped query: waiting join requests per team the caller can manage.
+        Map<Long, Long> pending = new java.util.HashMap<>();
+        if (!workspaces.isEmpty()) {
+            for (Object[] row : joinRequestRepo.countPendingForManager(user, clock.instant())) {
+                pending.put((Long) row[0], (Long) row[1]);
+            }
+        }
         return workspaces.stream()
-                .map(workspace -> toWorkspaceResponse(workspace, user))
+                .map(workspace -> toWorkspaceResponse(workspace, user, pending))
                 .toList();
     }
 
@@ -180,7 +193,7 @@ public class WorkspaceService {
     // Who sees whom: managers and Team Leaders (they run the "add from workspace" picker) get the whole
     // workspace's people with emails. Everyone else gets only the people of their own teams, and the managers
     // by name only (no email), so a plain member cannot harvest the workspace's email addresses.
-    private WorkSpaceResponse toWorkspaceResponse(Workspace workspace, Users user) {
+    private WorkSpaceResponse toWorkspaceResponse(Workspace workspace, Users user, Map<Long, Long> pending) {
         List<Users> managerUsers = workspaceMemberRepo.findManagers(workspace);
         boolean manager = managerUsers.stream().anyMatch(m -> sameUser(m, user));
         boolean hasOwner = workspace.getOwner() != null;
@@ -211,7 +224,11 @@ public class WorkspaceService {
         }
         List<TeamResponse> teams = new ArrayList<>();
         for (Team team : visibleTeams) {
-            teams.add(TeamMapper.toResponse(team, user, manager));
+            TeamResponse teamResponse = TeamMapper.toResponse(team, user, manager);
+            if (teamResponse.getCapabilities().getCanManageTeam()) {
+                teamResponse.setPendingRequests(pending.getOrDefault(team.getTeamId(), 0L).intValue());
+            }
+            teams.add(teamResponse);
         }
         response.setTeams(teams);
 

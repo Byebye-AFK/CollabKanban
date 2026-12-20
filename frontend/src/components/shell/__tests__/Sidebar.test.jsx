@@ -132,3 +132,29 @@ describe('Sidebar — new board', () => {
     expect(onOpenBoard).toHaveBeenCalledWith(9, expect.anything(), 'Sprint 25')
   })
 })
+
+describe('Sidebar pending requests badge', () => {
+  const withPending = (...counts) => [{
+    ...workspace,
+    teams: counts.map((n, i) => ({ id: i + 1, name: `T${i}`, memberCount: 0, members: [], pendingRequests: n })),
+  }]
+
+  test('the Teams entry carries the total, announced as pending requests', () => {
+    render(<Sidebar workspaces={withPending(2, 1)} />)
+    const teams = screen.getByRole('button', { name: 'Teams' })
+    expect(teams).toHaveAccessibleDescription('3 pending requests')
+    expect(teams).toHaveTextContent('3')
+  })
+
+  test('uses the singular for one request', () => {
+    render(<Sidebar workspaces={withPending(1)} />)
+    expect(screen.getByRole('button', { name: 'Teams' })).toHaveAccessibleDescription('1 pending request')
+  })
+
+  test('no badge when nothing is pending', () => {
+    render(<Sidebar workspaces={withPending(0)} />)
+    const teams = screen.getByRole('button', { name: 'Teams' })
+    expect(screen.queryByText(/pending request/)).not.toBeInTheDocument()
+    expect(teams).toHaveTextContent(/^Teams$/)
+  })
+})

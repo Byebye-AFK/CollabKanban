@@ -130,3 +130,18 @@ describe('TeamCard', () => {
     expect(onAddMembers).toHaveBeenCalledWith(t)
   })
 })
+
+describe('TeamCard pending requests', () => {
+  test('shows a labelled badge that opens the requests', async () => {
+    const onReview = vi.fn()
+    const t = team({ pendingRequests: 3 })
+    render(<TeamCard team={t} largest={6} onReviewRequests={onReview} />)
+    await userEvent.click(screen.getByRole('button', { name: '3 pending requests for Design' }))
+    expect(onReview).toHaveBeenCalledWith(t)
+  })
+
+  test('no badge when there are none', () => {
+    render(<TeamCard team={team({ pendingRequests: 0 })} largest={6} onReviewRequests={() => {}} />)
+    expect(screen.queryByRole('button', { name: /pending request/ })).not.toBeInTheDocument()
+  })
+})

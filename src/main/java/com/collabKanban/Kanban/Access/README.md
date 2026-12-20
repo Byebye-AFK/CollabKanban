@@ -38,7 +38,9 @@ team of the workspace (`WorkspaceMemberRepo.isWorkspaceMember`).
     `canManageWorkspace`, `canDeleteWorkspace`.
   - Static helpers `canRead(manager, role)`, `canEdit(manager, role)`,
     `canManage(manager, role)`: the same rules on already-known facts, used by
-    the workspace listing so it needs no query per board.
+    the workspace listing so it needs no query per board. Also `grantableRoles(manager, role)`, `canShare`,
+    `canInviteDirectly` for share links (see `Invite/README.md`); `BoardResponse` carries them as
+    `grantableRoles`, `canShare`, `canInviteDirectly`.
 - `LeadershipService` (`@Service`, `@Transactional`):
   - `guardLeaderLoss(Team, Users)`: locks the team row
     (`TeamRepo.lockTeam`, pessimistic write), then recounts leaders. 409 "A

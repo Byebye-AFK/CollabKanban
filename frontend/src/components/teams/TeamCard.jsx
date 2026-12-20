@@ -3,6 +3,7 @@ import { colorFor } from '../shell/palette'
 import { GLYPHS, Icon, PlusIcon } from '../shell/icons'
 import { canManageTeam, REASONS } from '../../api/capabilities'
 import { teamAccessLabel } from '../../api/roleLabels'
+import { pendingLabel } from '../../api/invitesApi'
 
 /**
  * One team as a list row, sharing the board row's columns so the two
@@ -19,10 +20,11 @@ function memberLabel(count) {
   return `${count} member${count === 1 ? '' : 's'}`
 }
 
-export default function TeamCard({ team, index = 0, largest = 1, onAddMembers, onManage }) {
+export default function TeamCard({ team, index = 0, largest = 1, onAddMembers, onManage, onReviewRequests }) {
   const { name, workspaceName, memberCount } = team
   const reasonId = useId()
   const mayManage = canManageTeam(team)
+  const pending = Number(team.pendingRequests) || 0
 
   const color = colorFor(workspaceName)
   const share = Math.round((memberCount / largest) * 100)
@@ -55,6 +57,17 @@ export default function TeamCard({ team, index = 0, largest = 1, onAddMembers, o
       <span className="lib-meta tms-role">{teamAccessLabel(team)}</span>
 
       <span className="tms-actions">
+        {pending > 0 && onReviewRequests && (
+          <button
+            type="button"
+            className="inv-badge"
+            aria-label={`${pendingLabel(pending)} for ${name}`}
+            title="Review requests"
+            onClick={() => onReviewRequests(team)}
+          >
+            {pending}
+          </button>
+        )}
         {onManage && (
           <button
             type="button"

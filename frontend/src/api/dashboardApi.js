@@ -130,6 +130,7 @@ function normalizeTeam(team, index) {
     members: (team?.members || []).map(toPerson),
     myRole: team?.myRole ?? null,
     capabilities: toCapabilities(team?.capabilities),
+    pendingRequests: Number(team?.pendingRequests) || 0,
   }
 }
 

@@ -31,6 +31,10 @@ public interface TeamMemberRepo extends JpaRepository<TeamMembers,Long> {
     @Query("SELECT t.teams FROM TeamMembers t WHERE t.members = :user AND t.role = com.collabKanban.Kanban.Team.TeamRole.TEAM_LEADER ORDER BY t.teams.teamId")
     List<Team> findTeamsLedBy(@Param("user") Users user);
 
+    /** User ids of the team's Team Leaders (ids only, no entities). */
+    @Query("SELECT t.members.userId FROM TeamMembers t WHERE t.teams = :team AND t.role = com.collabKanban.Kanban.Team.TeamRole.TEAM_LEADER")
+    List<Long> findLeaderIds(@Param("team") Team team);
+
     /** Every team the user is on, lowest id first. */
     @Query("SELECT t.teams FROM TeamMembers t WHERE t.members = :user ORDER BY t.teams.teamId")
     List<Team> findTeamsOf(@Param("user") Users user);

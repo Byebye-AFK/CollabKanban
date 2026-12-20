@@ -30,6 +30,9 @@ request/response types, error mapping, security and STOMP messaging.
     optimistic-lock, not-found and constraint-violation exceptions.
   - [`authentication`](./authentication/README.md): Spring Security, JWT,
     Google OAuth2, CORS.
+  - [`Invite`](./Invite/README.md): share links and join requests (`POST /invites`, `/invites/preview`,
+    `/invites/accept`, `GET /teams/{id}/invites`, `DELETE /invites/{id}`, `GET /teams/{id}/join-requests`,
+    `POST /join-requests/{id}/approve|reject`, `GET /join-requests/status|mine`).
   - [`Websockets`](./Websockets/README.md): the receive-only STOMP endpoint
     `/ws`, its CONNECT/SUBSCRIBE checks and the simple broker on `/topic`.
 

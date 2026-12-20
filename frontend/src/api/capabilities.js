@@ -20,6 +20,7 @@ export const canDeleteTeam = team => yes(team?.capabilities?.canDelete)
 
 export const canEditBoard = board => yes(board?.canEdit)
 export const canManageBoard = board => yes(board?.canManage)
+export const canShareBoard = board => yes(board?.canShare)
 
 /** The workspace's teams a board may be created in. */
 export function teamsWhereBoardCanBeCreated(workspace) {

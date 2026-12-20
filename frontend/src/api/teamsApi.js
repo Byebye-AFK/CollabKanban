@@ -36,6 +36,7 @@ export function flattenTeams(workspaces = []) {
       workspacePeople: workspace.people || [],
       myRole: team.myRole ?? null,
       capabilities: team.capabilities || {},
+      pendingRequests: team.pendingRequests ?? 0,
       isManager: workspace.isManager === true,
       me: workspace.me ?? null,
       workspaceCapabilities: workspace.capabilities || {},

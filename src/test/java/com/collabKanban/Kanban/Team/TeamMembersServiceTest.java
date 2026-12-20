@@ -35,6 +35,8 @@ class TeamMembersServiceTest {
     @Mock AccessPolicy policy;
     @Mock WorkspaceAccess access;
     @Mock LeadershipService leadership;
+    @Mock com.collabKanban.Kanban.Invite.BoardInviteRepo inviteRepo;
+    @Mock com.collabKanban.Kanban.Invite.JoinRequestRepo joinRequestRepo;
     @Mock org.springframework.context.ApplicationEventPublisher events;
 
     TeamMembersService service;
@@ -45,7 +47,7 @@ class TeamMembersServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new TeamMembersService(repo, teamRepo, userRepo, policy, access, leadership, events);
+        service = new TeamMembersService(repo, teamRepo, userRepo, policy, access, leadership, events, inviteRepo, joinRequestRepo);
         workspace = new Workspace();
         workspace.setWorkspaceId(1L);
         team = new Team();

@@ -6,11 +6,13 @@ import BoardsPage from './pages/BoardsPage'
 import StarredPage from './pages/StarredPage'
 import TeamsPage from './pages/TeamsPage'
 import LoginModal from './components/LoginModal'
+import InvitationScreen from './components/invites/InvitationScreen'
+import WaitingScreen from './components/invites/WaitingScreen'
 import { getStoredUser, signOut as clearSession, consumeOauthCallback } from './api/authApi'
 import { rememberVisit, getCachedWorkspaces, clearCachedWorkspaces, getDashboard } from './api/dashboardApi'
 import { setSessionEndedHandler } from './api/client'
 import { disconnectSocket } from './api/socket'
-import { readUrlIntent, boardPath, savePendingBoard, takePendingBoard } from './api/urlIntent'
+import { readUrlIntent, boardPath, savePendingBoard, takePendingBoard, readPendingInvite, clearPendingInvite } from './api/urlIntent'
 
 /** Where a board's Back control returns you, named for where you came from. */
 const BACK_LABEL = {
@@ -32,6 +34,7 @@ const DASHBOARD_SECTIONS = ['graph', 'workspaces']
 
 const SESSION_ENDED_NOTICE = 'Your session ended. Please sign in again.'
 const BOARD_LOAD_FAILED_NOTICE = 'Could not load that board. Please try again.'
+const INVITE_BANNER = 'Sign in to accept your invitation'
 const BOARD_NOT_FOUND_NOTICE = 'That board could not be found, or you do not have access to it.'
 
 /** Finds the workspace holding a board, in a list of normalised workspaces. */
@@ -98,6 +101,11 @@ export default function App() {
   // A short message shown above the landing page or dashboard (session ended,
   // deep-linked board missing). Cleared by the next sign-in.
   const [notice, setNotice] = useState(null)
+  // The invitation flow once signed in: {phase:'invitation', token} or
+  // {phase:'waiting', teamId, teamName, boardId}. Takes priority over everything else.
+  const [invite, setInvite] = useState(null)
+  // Forces a render once startup has stored an invite from the URL, so the sign-in banner shows.
+  const [, setIntentRead] = useState(false)
 
   // Refs let the long-lived listeners below see current state without
   // being re-registered on every render.
@@ -151,6 +159,7 @@ export default function App() {
   useEffect(() => {
     if (!startupIntentRef.current) startupIntentRef.current = readUrlIntent()
     const intent = startupIntentRef.current
+    if (intent.type === 'invite') setIntentRead(true)
 
     const oauthUser = consumeOauthCallback()
     const current = oauthUser || getStoredUser()
@@ -160,6 +169,13 @@ export default function App() {
     // A link opened while signed out is parked in sessionStorage, because a
     // Google sign-in leaves the page entirely and comes back to "/".
     if (intent.type === 'board' && !current) savePendingBoard(intent.boardId)
+    // An invite beats a board deep link.
+    const pendingInvite = current ? readPendingInvite() : null
+    if (pendingInvite) {
+      takePendingBoard()
+      setInvite({ phase: 'invitation', token: pendingInvite })
+      return
+    }
     if (current && !startupBoardRef.current) {
       const parked = takePendingBoard()
       startupBoardRef.current = intent.type === 'board' ? intent.boardId : parked
@@ -177,6 +193,8 @@ export default function App() {
       navSeqRef.current++
       takePendingBoard()
       clearCachedWorkspaces()
+      // The pending invite token is deliberately kept so it can be used after signing back in.
+      setInvite(null)
       setUser(null)
       setView('dashboard')
       resetBoardState()
@@ -254,6 +272,13 @@ export default function App() {
     setIsWelcomePending(true)
     setLoginOpen(false)
     setNotice(null)
+    const inviteToken = readPendingInvite()
+    if (inviteToken) {
+      takePendingBoard()
+      replaceUrl('/')
+      setInvite({ phase: 'invitation', token: inviteToken })
+      return
+    }
     const boardId = takePendingBoard()
     if (boardId) {
       // Listeners read userRef, which only catches up on the next render.
@@ -265,6 +290,8 @@ export default function App() {
   }
 
   const signOut = () => {
+    clearPendingInvite()
+    setInvite(null)
     clearSession()
     disconnectSocket()
     clearCachedWorkspaces()
@@ -273,6 +300,42 @@ export default function App() {
     setView('dashboard')
     resetBoardState()
     // A signed-out visitor should not sit on a board address.
+    replaceUrl('/')
+  }
+
+  /** Refreshes the dashboard so the new team shows, then opens the board. */
+  const openInvitedBoard = async (boardId) => {
+    if (boardId == null) { setInvite(null); return }
+    // The invite screen stays up, saying so, until the board is ready to open.
+    setInvite({ phase: 'opening' })
+    const seq = ++navSeqRef.current
+    let workspace = null
+    try {
+      workspace = workspaceWithBoard((await getDashboard()).workspaces, boardId)
+    } catch { /* openBoardById below reports a failed load */ }
+    // Signing out or any other navigation while loading wins over this.
+    if (seq !== navSeqRef.current) return
+    setInvite(null)
+    if (workspace) openBoard(boardId, workspace)
+    else openBoardById(boardId)
+  }
+
+  /** Leaves the invitation for the dashboard. */
+  const leaveInvite = () => {
+    setInvite(null)
+    setView('dashboard')
+  }
+
+  /** Signs out but keeps the pending invite, so the next sign-in returns to it. */
+  const useDifferentAccount = () => {
+    clearSession()
+    disconnectSocket()
+    clearCachedWorkspaces()
+    navSeqRef.current++
+    setInvite(null)
+    setUser(null)
+    setView('dashboard')
+    resetBoardState()
     replaceUrl('/')
   }
 
@@ -286,6 +349,40 @@ export default function App() {
       </button>
     </div>
   )
+
+  // ── Invitation ──
+  if (user && invite) {
+    return (
+      <div style={css.app}>
+        <main style={{ ...css.main, overflow: 'auto' }}>
+          {invite.phase === 'opening' ? (
+            <div className="inv-screen">
+              <section className="inv-card" aria-busy="true" aria-label="Opening board">
+                <h1>Opening board…</h1>
+              </section>
+            </div>
+          ) : invite.phase === 'waiting' ? (
+            <WaitingScreen
+              teamId={invite.teamId}
+              teamName={invite.teamName}
+              boardId={invite.boardId}
+              onJoined={openInvitedBoard}
+              onDashboard={leaveInvite}
+            />
+          ) : (
+            <InvitationScreen
+              token={invite.token}
+              user={user}
+              onOpenBoard={openInvitedBoard}
+              onWaiting={info => setInvite({ phase: 'waiting', ...info })}
+              onDashboard={leaveInvite}
+              onUseDifferentAccount={useDifferentAccount}
+            />
+          )}
+        </main>
+      </div>
+    )
+  }
 
   // ── Board view ──
   // BoardPage renders inside the same sidebar shell as every other page,
@@ -375,13 +472,22 @@ export default function App() {
   }
 
   // ── Signed out ──
+  const hasPendingInvite = readPendingInvite() !== null
   return (
     <div style={css.app}>
       <main style={{ ...css.main, overflow: 'auto' }}>
         {noticeBanner}
+        {/* Not a live region: the sign-in dialog announces the same words, once. */}
+        {hasPendingInvite && <div className="inv-banner">{INVITE_BANNER}</div>}
         <LandingPage onOpenBoard={() => setLoginOpen(true)} onLogin={() => setLoginOpen(true)} />
       </main>
-      {loginOpen && <LoginModal onClose={() => setLoginOpen(false)} onLogin={handleLogin} />}
+      {loginOpen && (
+        <LoginModal
+          onClose={() => setLoginOpen(false)}
+          onLogin={handleLogin}
+          notice={hasPendingInvite ? INVITE_BANNER : null}
+        />
+      )}
     </div>
   )
 }

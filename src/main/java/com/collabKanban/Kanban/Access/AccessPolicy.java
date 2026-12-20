@@ -52,6 +52,27 @@ public class AccessPolicy {
         return manager || role == TeamRole.TEAM_LEADER;
     }
 
+    /** Roles a person may put on a share link: a VIEWER only VIEWER, never TEAM_LEADER; nothing for outsiders. */
+    public static java.util.List<TeamRole> grantableRoles(boolean manager, TeamRole role) {
+        if (manager || role == TeamRole.TEAM_LEADER || role == TeamRole.MEMBER) {
+            return java.util.List.of(TeamRole.MEMBER, TeamRole.VIEWER);
+        }
+        if (role == TeamRole.VIEWER) {
+            return java.util.List.of(TeamRole.VIEWER);
+        }
+        return java.util.List.of();
+    }
+
+    /** Anyone who may give some role may create a share link. */
+    public static boolean canShare(boolean manager, TeamRole role) {
+        return !grantableRoles(manager, role).isEmpty();
+    }
+
+    /** A link made by this person joins people at once (instead of asking a Team Leader). */
+    public static boolean canInviteDirectly(boolean manager, TeamRole role) {
+        return canManage(manager, role);
+    }
+
     /** The workspace owner may delete; once there is no owner (account deleted), any manager may. */
     public static boolean canDeleteWorkspace(boolean manager, boolean owner, boolean hasOwner) {
         return hasOwner ? owner : manager;
