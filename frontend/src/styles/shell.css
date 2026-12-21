@@ -5,7 +5,7 @@
    The page sits on a slightly lighter panel inset from the app ground
    with a hairline border. The sidebar is a drawer that slides over the
    page when opened and is otherwise off-screen, so the page always has
-   the full width; an arrow tab on the left edge opens and closes it.
+   the full width; the CollabKanban logo at the top left opens and closes it.
    ═════════════════════════════════════════════════════════════ */
 
 .app {
@@ -20,7 +20,10 @@
    backdrop stay visible to tap or swipe it away. */
 .app {
   --drawer-w: min(var(--sidebar-w), 85vw);
-  --toggle-w: 18px;
+  /* Room the fixed logo takes at the top left of the page header: its left
+     offset (16px, clear of the edge strip) plus ~134px of mark and name,
+     scaled with the root font size. */
+  --logo-w: 10.5rem;
 }
 
 .app-sidebar {
@@ -30,7 +33,8 @@
   display: flex;
   flex-direction: column;
   width: var(--drawer-w);
-  padding: 8px 8px 8px 10px;
+  /* The top 52px is the logo's row (8 + 36 + 8). */
+  padding: 52px 8px 8px 10px;
   border-right: 1px solid var(--line);
   background: var(--bg-app);
   box-shadow: var(--shadow-pop);
@@ -54,39 +58,25 @@
   animation: ui-fade-in var(--dur-2) var(--ease-out);
 }
 
-/* The arrow tab: on the screen's left edge when closed, on the
-   drawer's right edge when open. */
-.app-sidebar-toggle {
-  position: fixed;
-  top: 50%;
-  left: 0;
-  z-index: 60;
-  display: grid;
-  place-items: center;
-  width: var(--toggle-w);
-  height: 48px;
-  margin-top: -24px;
-  border: 1px solid var(--line);
-  border-left: 0;
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  background: var(--bg-surface);
-  color: var(--text-3);
-  box-shadow: var(--shadow-card);
-  transition: transform var(--dur-3) var(--ease-out), background var(--dur-1), color var(--dur-1);
-}
-.app-sidebar-toggle:hover { background: var(--bg-hover); color: var(--text-1); }
-.app-sidebar-toggle svg { transition: transform var(--dur-2) var(--ease-out); }
-.app-sidebar-toggle.is-open { transform: translateX(var(--drawer-w)); }
-.app-sidebar-toggle.is-open svg { transform: rotate(180deg); }
-
+/* The logo button: one fixed button above the drawer, exactly where the
+   drawer's top row would be, so it reads as the same logo open or closed.
+   The drawer reserves the space (padding-top) instead of drawing its own. */
 .app-brand {
+  position: fixed;
+  top: 8px;
+  left: 16px;
+  z-index: 60;
   display: flex;
   align-items: center;
   gap: 8px;
   height: 36px;
   padding: 0 6px;
-  margin-bottom: 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
 }
+.app-brand:hover { background: var(--bg-hover); }
 .app-brand-mark {
   display: grid;
   grid-template-columns: repeat(3, 3px);
@@ -246,8 +236,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  /* The left margin leaves room for the arrow tab. */
-  margin: 8px 8px 8px calc(var(--toggle-w) + 6px);
+  margin: 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--bg-panel);
@@ -261,7 +250,8 @@
   align-items: center;
   gap: 8px;
   height: var(--header-h);
-  padding: 0 12px 0 8px;
+  /* Leaves room for the fixed logo so breadcrumbs are never covered. */
+  padding: 0 12px 0 var(--logo-w);
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
 }

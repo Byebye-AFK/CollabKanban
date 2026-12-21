@@ -151,7 +151,7 @@ describe('TeamsPage', () => {
     await screen.findByRole('heading', { name: 'Design' })
 
     const rail = () => within(screen.getByRole('navigation', { name: 'Primary' }))
-    const openRail = () => userEvent.click(screen.getByRole('button', { name: 'Open sidebar' }))
+    const openRail = () => userEvent.click(screen.getByRole('button', { name: 'CollabKanban, open sidebar' }))
 
     await openRail()
 

@@ -131,14 +131,14 @@ describe('BoardsPage', () => {
     expect(screen.getByText(/sorted by most cards/)).toBeInTheDocument()
   })
 
-  test('starts with the sidebar put away and opens it from the arrow tab', async () => {
+  test('starts with the sidebar put away and opens it from the logo', async () => {
     getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
     const { container } = render(<BoardsPage user={{ name: 'Swathesh' }} />)
     await screen.findByRole('heading', { name: 'Sprint 24' })
 
     expect(container.querySelector('.app-sidebar.is-collapsed')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Open sidebar' }))
+    await userEvent.click(screen.getByRole('button', { name: 'CollabKanban, open sidebar' }))
 
     expect(container.querySelector('.app-sidebar.is-collapsed')).toBeNull()
   })
@@ -151,7 +151,7 @@ describe('BoardsPage', () => {
 
     // Scoped to the rail: the top bar also carries a "Dashboard" button.
     const rail = () => within(screen.getByRole('navigation', { name: 'Primary' }))
-    const openRail = () => userEvent.click(screen.getByRole('button', { name: 'Open sidebar' }))
+    const openRail = () => userEvent.click(screen.getByRole('button', { name: 'CollabKanban, open sidebar' }))
 
     await openRail()
 

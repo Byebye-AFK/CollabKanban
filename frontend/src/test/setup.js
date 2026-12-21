@@ -6,3 +6,17 @@ import { afterEach } from 'vitest'
 afterEach(() => {
   sessionStorage.clear()
 })
+
+// jsdom has no PointerEvent; a MouseEvent carrying pointerType is enough for
+// tests of pointer-event handlers.
+if (typeof window.PointerEvent === 'undefined') {
+  class PointerEvent extends MouseEvent {
+    constructor(type, init = {}) {
+      super(type, init)
+      this.pointerType = init.pointerType ?? ''
+      this.pointerId = init.pointerId ?? 0
+    }
+  }
+  window.PointerEvent = PointerEvent
+  globalThis.PointerEvent = PointerEvent
+}
