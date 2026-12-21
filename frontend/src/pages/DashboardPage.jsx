@@ -4,14 +4,17 @@ import PageHeader from '../components/shell/PageHeader'
 import GooeyInput from '../components/ui/GooeyInput'
 import EncryptedText from '../components/ui/EncryptedText'
 import { useDecryptTree } from '../hooks/useDecryptTree'
-import { BoardIcon, Chevron, CheckIcon, CopyIcon, InviteIcon, WarnIcon } from '../components/shell/icons'
+import { BoardIcon, Chevron, WarnIcon } from '../components/shell/icons'
 import Modal from '../components/ui/Modal'
 import StatCards from '../components/dashboard/StatCards'
 import GraphView from '../components/dashboard/GraphView'
+import MyRequests from '../components/invites/MyRequests'
 import WorkspaceList from '../components/dashboard/WorkspaceList'
 import CreateWorkspaceModal from '../components/dashboard/CreateWorkspaceModal'
 import useScrollSpy from '../hooks/useScrollSpy'
-import { getDashboard, createWorkspace, relativeTime, deleteWorkspace, canDeleteWorkspace, forgetWorkspace, forgetVisit, workspaceStats } from '../api/dashboardApi'
+import { canDeleteWorkspace } from '../api/capabilities'
+import { accessSummary } from '../api/roleLabels'
+import { getDashboard, createWorkspace, relativeTime, deleteWorkspace, forgetWorkspace, forgetVisit, workspaceStats } from '../api/dashboardApi'
 import { boardProgress } from '../api/boardsApi'
 import './DashboardPage.css'
 
@@ -34,9 +37,6 @@ const OTHER_PAGES = ['boards', 'starred', 'teams']
 
 /** Breathing room left above a section once it is scrolled to. */
 const SECTION_SCROLL_GAP = 12
-
-/** How long the copy button stays in its confirmed state. */
-const COPIED_RESET_MS = 1600
 
 /** How long a toast lingers before dismissing itself. */
 const TOAST_MS = 2200
@@ -65,7 +65,6 @@ export default function DashboardPage({
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
-  const [copied, setCopied] = useState(false)
   const [toast, setToast] = useState(null)
   const [openWs, setOpenWs] = useState(null)
   const [deletingWorkspace, setDeletingWorkspace] = useState(false)
@@ -110,23 +109,6 @@ export default function DashboardPage({
     const t = setTimeout(() => setToast(null), TOAST_MS)
     return () => clearTimeout(t)
   }, [toast])
-
-  const inviteLink = useMemo(
-    () => `${window.location.origin}/invite/${(user?.email || 'guest').split('@')[0]}-wk21`,
-    [user],
-  )
-
-  const copyInvite = async () => {
-    try {
-      await navigator.clipboard.writeText(inviteLink)
-      setCopied(true)
-      setTimeout(() => setCopied(false), COPIED_RESET_MS)
-      return true
-    } catch {
-      setToast('Could not copy — select the link manually')
-      return false
-    }
-  }
 
   /**
    * Scrolls a section into view inside the content column only.
@@ -251,6 +233,8 @@ export default function DashboardPage({
             <p className="app-subtitle">Here's where your workspaces stand.</p>
           </header>
 
+          <MyRequests />
+
           <div ref={statsRef}>
             <StatCards
               stats={stats}
@@ -295,19 +279,6 @@ export default function DashboardPage({
           label="Search"
           hotkey
         />
-        <button className="ui-iconbtn" onClick={copyInvite} aria-label="Copy invite link" title={inviteLink}>
-          {copied ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
-        </button>
-        <button
-          className="ui-btn is-primary"
-          onClick={async () => {
-            // Only claim success once the clipboard actually took it.
-            if (await copyInvite()) setToast('Invite link copied to your clipboard')
-          }}
-        >
-          <InviteIcon size={14} />
-          Invite
-        </button>
       </PageHeader>
 
       {body}
@@ -315,9 +286,9 @@ export default function DashboardPage({
       {openWs && (
         <Modal
           title={openWs.name}
-          kicker={`${openWs.teams.length} teams · ${openWs.members.length} members · you are ${openWs.role.toLowerCase()}`}
+          kicker={`${openWs.teams.length} teams · ${openWs.members.length} members · your access: ${accessSummary(openWs).toLowerCase()}`}
           onClose={closeWorkspace}
-          footer={canDeleteWorkspace(openWs.role) ? (
+          footer={canDeleteWorkspace(openWs) ? (
             <>
               <span className="ui-hint">Deletes every board, team and member.</span>
               <button

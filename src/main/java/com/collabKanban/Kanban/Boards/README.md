@@ -4,30 +4,35 @@
 Boards and their columns, spelled `Colum` throughout. The package has the JPA
 entities, repositories, and services and controllers for creating and reading
 boards, and for creating, reading and deleting columns. A board belongs to a
-workspace and, optionally, a team. Columns belong to a board and cards to a
+workspace and to exactly one team (`team_id` is NOT NULL). Columns belong to a board and cards to a
 column. Both of those links cascade fully, with orphan removal.
 
 ## Interface
 - `BoardController` (`@RequestMapping("board")`):
-  - `POST /board/create`: body `CreateBoardReq`, returns `BoardResponse`
-    (with an empty `columns` list).
-  - `GET /board/{id}`: returns `BoardResponse`, with nested columns and cards.
+  - `POST /board/create`: body `CreateBoardReq` (`teamId` optional), returns
+    `BoardResponse` (with an empty `columns` list). With a `teamId`: manager or
+    that team's Team Leader. Without: manager only, and the server creates a
+    team named after the board with the creator as its Team Leader.
+  - `GET /board/{id}`: returns `BoardResponse`, with nested columns and cards,
+    plus `teamName`, `myRole`, `isManager`, `canEdit`, `canManage`.
   - `DELETE /board/{id}`: returns the deleted `BoardResponse`. 404 when the
-    board is missing, 403 when the caller may not edit it.
+    board is missing, 403 unless manager or the team's Team Leader.
 - `ColumController` (`@RequestMapping("column")`):
   - `POST /column/create`: body `CreateColumReq`, returns `ColumResponse`.
   - `GET /column/{id}`: returns `ColumResponse` with its cards.
   - `DELETE /column/{id}`: returns the deleted column's id, name and position.
 - `BoardService`:
   - `createBoard(CreateBoardReq)` (`@Transactional`).
-  - `deleteBoard(Long boardId)` (`@Transactional`): `requireBoardEditor`,
-    then unlink the board from its team and workspace and delete it.
-    Columns and cards cascade. The delete is flushed before return.
+  - `deleteBoard(Long boardId)` (`@Transactional`): `requireCanDeleteBoard`,
+    then `deleteBoardUnchecked`: unlink the board from its team and workspace
+    and delete it. Columns and cards cascade. Flushed before return.
+    `deleteBoardUnchecked(Board)` is also used by team and workspace deletion.
   - `findBoards(Long boardId)` (`@Transactional(readOnly = true)`): load or
     404, `requireBoardReader`, then `toResponse`.
-  - `toResponse(Board)`: maps an already-loaded board. No access check and no
-    query, for callers (such as the workspace listing) that already checked
-    access.
+  - `toResponse(Board, boolean viewerIsManager, TeamRole viewerRole)`: maps an
+    already-loaded board for a viewer whose facts the caller knows. No access
+    check and no query, for callers (such as the workspace listing) that
+    already checked access.
 - `ColumService`: `createColum(CreateColumReq)`, `deleteColum(Long)`
   (`@Transactional`), `getColum(Long)` (`@Transactional(readOnly = true)`).
 - `BoardMapper` (package-private): the single entity-to-response mapping for
@@ -54,14 +59,16 @@ column. Both of those links cascade fully, with orphan removal.
 
 ## Invariants
 - Access, all via `WorkSpace/WorkspaceAccess` using the signed-in caller:
-  - `createBoard`: the workspace must exist (404) and the caller must be an
-    OWNER, ADMIN or MEMBER (403 otherwise). A given `teamId` must exist (404)
-    and belong to the same workspace (400 "That team belongs to another
-    workspace").
-  - `GET /board/{id}` and `GET /column/{id}`: any workspace member
-    (`requireBoardReader`).
-  - Column create and delete, and board delete: `requireBoardEditor` (on a
-    team board a MEMBER must also be on the team).
+  - `createBoard`: the workspace must exist (404). A given `teamId` must
+    exist (404); the caller must be a manager or that team's Team Leader (403
+    "Only this team's Team Leaders can create boards in it") and the team must
+    be in the same workspace (400). With no team, only a manager (403 "Only
+    workspace managers can create a board with a new team").
+  - `GET /board/{id}` and `GET /column/{id}`: a manager of the workspace or
+    anyone on the board's team (`requireBoardReader`).
+  - Column create, delete and type change, cards, kanban mode:
+    `requireBoardEditor` (manager, TEAM_LEADER or MEMBER; a VIEWER cannot).
+  - Board delete: `requireCanDeleteBoard` (manager or TEAM_LEADER).
 - Every lookup uses `findById` and fails with a 404 `ResponseStatusException`
   ("Board not found", "Column not found", "Workspace not found", "Team not
   found"). Controllers return 200 with the body; every failure comes from a

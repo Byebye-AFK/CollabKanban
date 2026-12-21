@@ -55,12 +55,14 @@ export default function TaskCard({
   onDelete,
   onDragStart,
   onDragEnd,
+  readOnly = false,
 }) {
   const [dragging, setDragging] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const confirmTimer = useRef(null)
 
   const handleDragStart = (e) => {
+    if (readOnly) { e.preventDefault(); return }
     e.dataTransfer.effectAllowed = 'move'
     e.dataTransfer.setData('text/plain', JSON.stringify({
       cardId: card.cardId,
@@ -100,21 +102,21 @@ export default function TaskCard({
   return (
     <div
       className={className}
-      draggable
+      draggable={!readOnly}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
       onMouseLeave={() => setConfirmDelete(false)}
     >
       <div className="brd-card-top">
         <span className="brd-card-key">{cardKey}</span>
-        <button
+        {!readOnly && <button
           className="ui-iconbtn is-sm brd-card-del"
           onClick={handleDeleteClick}
           title={confirmDelete ? 'Click again to delete' : 'Delete card'}
           aria-label={confirmDelete ? 'Confirm delete card' : 'Delete card'}
         >
           <TrashIcon size={13} />
-        </button>
+        </button>}
         {card.assignedToName
           ? <Avatar name={card.assignedToName} size={18} />
           : (

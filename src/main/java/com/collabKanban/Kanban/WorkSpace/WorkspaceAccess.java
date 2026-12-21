@@ -1,8 +1,8 @@
 package com.collabKanban.Kanban.WorkSpace;
 
+import com.collabKanban.Kanban.Access.AccessPolicy;
 import com.collabKanban.Kanban.Boards.Board;
 import com.collabKanban.Kanban.Team.Team;
-import com.collabKanban.Kanban.Team.TeamMemberRepo;
 import com.collabKanban.Kanban.UserSpace.Users;
 import com.collabKanban.Kanban.authentication.DetailsOfUser;
 import org.springframework.http.HttpStatus;
@@ -11,39 +11,22 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.EnumSet;
-import java.util.Set;
-
 /**
- * The single place that decides who may read or change what.
+ * Turns the decisions of {@link AccessPolicy} into HTTP errors for the signed-in caller.
  *
  * Every check starts from the caller that JwtFilter put in the
  * SecurityContext, never from an id in the request body, so a client cannot
- * act as someone else by sending a different userId.
- *
- * Policy:
- *  - Reading anything in a workspace needs any membership role.
- *  - Changing boards, columns and cards needs OWNER, ADMIN or MEMBER (VIEWER
- *    is read-only). If the board belongs to a team, a MEMBER must also be on
- *    that team; OWNER and ADMIN can change every board in their workspace.
- *  - Managing people (workspace members, team members) needs OWNER or ADMIN.
- *  - Deleting a workspace needs OWNER. Deleting a board uses the same rule
- *    as editing it ({@link #requireBoardEditor}).
+ * act as someone else by sending a different userId. The rules themselves
+ * live in AccessPolicy; this class only picks the status and the message
+ * (401 not signed in, 403 not allowed, 404 missing).
  */
 @Service
 public class WorkspaceAccess {
 
-    public static final Set<Role> ALL_ROLES = EnumSet.allOf(Role.class);
-    public static final Set<Role> EDITORS = EnumSet.of(Role.OWNER, Role.ADMIN, Role.MEMBER);
-    public static final Set<Role> MANAGERS = EnumSet.of(Role.OWNER, Role.ADMIN);
-    public static final Set<Role> OWNERS = EnumSet.of(Role.OWNER);
+    private final AccessPolicy policy;
 
-    private final WorkspaceMemberRepo workspaceMemberRepo;
-    private final TeamMemberRepo teamMemberRepo;
-
-    public WorkspaceAccess(WorkspaceMemberRepo workspaceMemberRepo, TeamMemberRepo teamMemberRepo) {
-        this.workspaceMemberRepo = workspaceMemberRepo;
-        this.teamMemberRepo = teamMemberRepo;
+    public WorkspaceAccess(AccessPolicy policy) {
+        this.policy = policy;
     }
 
     /** The signed-in caller. 401 if the request carries no valid token. */
@@ -55,50 +38,109 @@ public class WorkspaceAccess {
         return details.getUser();
     }
 
-    /** The caller's role in the workspace, or 403 if it is not in {@code allowed}. */
-    public Role requireRole(Workspace workspace, Set<Role> allowed) {
+    private static ResponseStatusException forbidden(String message) {
+        return new ResponseStatusException(HttpStatus.FORBIDDEN, message);
+    }
+
+    private static Workspace requireWorkspace(Workspace workspace) {
         if (workspace == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found");
         }
-        Role role = workspaceMemberRepo.getRoleOfMember(currentUser(), workspace);
-        if (role == null) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not a member of this workspace");
+        return workspace;
+    }
+
+    private static Team requireTeam(Team team) {
+        if (team == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Team not found");
         }
-        if (!allowed.contains(role)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your role in this workspace cannot do that");
+        return team;
+    }
+
+    private static Board requireBoard(Board board) {
+        if (board == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Board not found");
         }
-        return role;
+        return board;
     }
 
-    public Role requireMember(Workspace workspace) {
-        return requireRole(workspace, ALL_ROLES);
+    // ── Workspace ────────────────────────────────────────────────
+    /** Manager of the workspace (rename, manage managers). */
+    public void requireManager(Workspace workspace) {
+        requireWorkspace(workspace);
+        if (!policy.canManageWorkspace(currentUser(), workspace)) {
+            throw forbidden("Only workspace managers can do that");
+        }
     }
 
-    public Role requireManager(Workspace workspace) {
-        return requireRole(workspace, MANAGERS);
+    public void requireCanCreateTeam(Workspace workspace) {
+        requireWorkspace(workspace);
+        if (!policy.canCreateTeam(currentUser(), workspace)) {
+            throw forbidden("Only workspace managers can create a team");
+        }
     }
 
-    /** Any member of the board's workspace may read the board. */
+    public void requireCanCreateBoardWithNewTeam(Workspace workspace) {
+        requireWorkspace(workspace);
+        if (!policy.canCreateTeam(currentUser(), workspace)) {
+            throw forbidden("Only workspace managers can create a board with a new team");
+        }
+    }
+
+    public void requireCanDeleteWorkspace(Workspace workspace) {
+        requireWorkspace(workspace);
+        if (!policy.canDeleteWorkspace(currentUser(), workspace)) {
+            throw forbidden("Only the workspace owner can delete it");
+        }
+    }
+
+    // ── Team ─────────────────────────────────────────────────────
+    /** Manager, or Team Leader of the team (people and roles). */
+    public void requireCanManageTeam(Team team) {
+        requireTeam(team);
+        if (!policy.canManageTeam(currentUser(), team)) {
+            throw forbidden("Only workspace managers and this team's Team Leaders can do that");
+        }
+    }
+
+    public void requireCanCreateBoardIn(Team team) {
+        requireTeam(team);
+        if (!policy.canCreateBoardIn(currentUser(), team)) {
+            throw forbidden("Only this team's Team Leaders can create boards in it");
+        }
+    }
+
+    public void requireCanDeleteTeam(Team team) {
+        requireTeam(team);
+        if (!policy.canDeleteTeam(currentUser(), team)) {
+            throw forbidden("Only workspace managers can delete a team");
+        }
+    }
+
+    // ── Board ────────────────────────────────────────────────────
+    // Someone who cannot READ a board gets the same 404 as for a board that does not exist, so ids cannot be
+    // probed. Someone who can read but not change it gets a 403 that says so (and names no team).
+    private static ResponseStatusException boardNotFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Board not found");
+    }
+
     public void requireBoardReader(Board board) {
-        if (board == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Board not found");
+        requireBoard(board);
+        if (!policy.canReadBoard(currentUser(), board)) {
+            throw boardNotFound();
         }
-        requireMember(board.getWorkspace());
     }
 
-    /** Editors may change a board; on a team board a MEMBER must also be on the team. */
     public void requireBoardEditor(Board board) {
-        if (board == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Board not found");
+        requireBoardReader(board);
+        if (!policy.canEditBoard(currentUser(), board)) {
+            throw forbidden("You can view this board but not change it.");
         }
-        Role role = requireRole(board.getWorkspace(), EDITORS);
-        Team team = board.getTeam();
-        if (team == null || MANAGERS.contains(role)) {
-            return;
-        }
-        if (!teamMemberRepo.existsByMembersAndTeams(currentUser(), team)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Only members of " + team.getName() + " can change this board");
+    }
+
+    public void requireCanDeleteBoard(Board board) {
+        requireBoardReader(board);
+        if (!policy.canDeleteBoard(currentUser(), board)) {
+            throw forbidden("Only workspace managers and this team's Team Leaders can delete a board");
         }
     }
 }

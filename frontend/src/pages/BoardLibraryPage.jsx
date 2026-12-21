@@ -9,7 +9,8 @@ import LibraryGridSkeleton from '../components/library/LibraryGridSkeleton'
 import BoardCard from '../components/boards/BoardCard'
 import { deleteBoard } from '../api/boardApi'
 import { getDashboard, getRecent, forgetBoard, forgetVisit, workspaceStats } from '../api/dashboardApi'
-import { flattenBoards, filterBoards, sortBoards, SORTS, canDeleteBoard } from '../api/boardsApi'
+import { flattenBoards, filterBoards, sortBoards, SORTS } from '../api/boardsApi'
+import { canManageBoard } from '../api/capabilities'
 import { getStarred, toggleStar } from '../api/starredApi'
 import { useRailNavigate } from '../hooks/useRailNavigate'
 import '../styles/library.css'
@@ -178,7 +179,7 @@ export default function BoardLibraryPage({
                     onOpen={openBoard}
                     isStarred={starredIds.includes(board.boardId)}
                     onToggleStar={b => setStarredIds(toggleStar(b.boardId))}
-                    onDelete={canDeleteBoard(board.role) ? handleDeleteBoard : undefined}
+                    onDelete={canManageBoard(board) ? handleDeleteBoard : undefined}
                   />
                 )}
               />

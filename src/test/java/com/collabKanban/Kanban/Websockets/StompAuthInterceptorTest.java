@@ -1,9 +1,11 @@
 package com.collabKanban.Kanban.Websockets;
 
+import com.collabKanban.Kanban.Access.AccessPolicy;
 import com.collabKanban.Kanban.Boards.Board;
+import com.collabKanban.Kanban.Team.TeamMemberRepo;
 import com.collabKanban.Kanban.Boards.BoardRepo;
 import com.collabKanban.Kanban.UserSpace.Users;
-import com.collabKanban.Kanban.WorkSpace.Role;
+import com.collabKanban.Kanban.Team.TeamRole;
 import com.collabKanban.Kanban.WorkSpace.Workspace;
 import com.collabKanban.Kanban.WorkSpace.WorkspaceMemberRepo;
 import com.collabKanban.Kanban.authentication.DetailsOfUser;
@@ -36,7 +38,9 @@ class StompAuthInterceptorTest {
     private MyuserDetailsService userDetailsService;
     private BoardRepo boardRepo;
     private WorkspaceMemberRepo workspaceMemberRepo;
+    private TeamMemberRepo teamMemberRepo;
     private StompAuthInterceptor interceptor;
+    private final StompSessionUsers sessionUsers = new StompSessionUsers();
     private final MessageChannel channel = mock(MessageChannel.class);
 
     private Users user;
@@ -48,7 +52,9 @@ class StompAuthInterceptorTest {
         userDetailsService = mock(MyuserDetailsService.class);
         boardRepo = mock(BoardRepo.class);
         workspaceMemberRepo = mock(WorkspaceMemberRepo.class);
-        interceptor = new StompAuthInterceptor(jwtService, userDetailsService, boardRepo, workspaceMemberRepo);
+        teamMemberRepo = mock(TeamMemberRepo.class);
+        interceptor = new StompAuthInterceptor(jwtService, userDetailsService, boardRepo,
+                new AccessPolicy(workspaceMemberRepo, teamMemberRepo), sessionUsers);
 
         user = new Users();
         user.setUserId(1L);
@@ -65,6 +71,7 @@ class StompAuthInterceptorTest {
 
     private static Message<byte[]> connect(String authorization) {
         StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+        accessor.setSessionId("session-1");
         if (authorization != null) {
             accessor.addNativeHeader("Authorization", authorization);
         }
@@ -80,8 +87,9 @@ class StompAuthInterceptorTest {
     }
 
     private static Board boardIn(Workspace workspace) {
-        Board board = mock(Board.class);
-        when(board.getWorkspace()).thenReturn(workspace);
+        Board board = new Board();
+        board.setWorkspace(workspace);
+        board.setTeam(new com.collabKanban.Kanban.Team.Team());
         return board;
     }
 
@@ -112,27 +120,30 @@ class StompAuthInterceptorTest {
         StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(out, StompHeaderAccessor.class);
         assertThat(accessor.getUser()).isInstanceOf(UsernamePasswordAuthenticationToken.class);
         assertThat(((UsernamePasswordAuthenticationToken) accessor.getUser()).getPrincipal()).isSameAs(details);
+        // BoardFrameGuard finds the user of an outbound frame through this registry.
+        assertThat(sessionUsers.get("session-1")).containsSame(user);
     }
 
     // ── SUBSCRIBE ───────────────────────────────────────────────────
 
     @Test
-    void subscribeToABoardOutsideTheUsersWorkspacesIsRejected() {
+    void subscribeToABoardOfAnotherTeamIsRejected() {
         Workspace workspace = new Workspace();
         Board board = boardIn(workspace);
         when(boardRepo.findById(5L)).thenReturn(Optional.of(board));
-        when(workspaceMemberRepo.getRoleOfMember(any(), any())).thenReturn(null);
+        // In the workspace, but not a manager and not on the board's team.
+        when(workspaceMemberRepo.isWorkspaceMember(any(), any())).thenReturn(true);
 
         assertThatThrownBy(() -> interceptor.preSend(subscribe("/topic/board/5"), channel))
                 .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
-    void subscribeToABoardInTheUsersWorkspaceIsAllowed() {
+    void subscribeToABoardOnTheUsersTeamIsAllowed() {
         Workspace workspace = new Workspace();
         Board board = boardIn(workspace);
         when(boardRepo.findById(5L)).thenReturn(Optional.of(board));
-        when(workspaceMemberRepo.getRoleOfMember(user, workspace)).thenReturn(Role.VIEWER);
+        when(teamMemberRepo.findRole(user, board.getTeam())).thenReturn(TeamRole.VIEWER);
 
         Message<byte[]> msg = subscribe("/topic/board/5");
 

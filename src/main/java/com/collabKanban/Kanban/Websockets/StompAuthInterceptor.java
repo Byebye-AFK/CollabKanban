@@ -1,9 +1,10 @@
 package com.collabKanban.Kanban.Websockets;
 
+import com.collabKanban.Kanban.Access.AccessPolicy;
 import com.collabKanban.Kanban.Boards.Board;
 import com.collabKanban.Kanban.Boards.BoardRepo;
 import com.collabKanban.Kanban.UserSpace.Users;
-import com.collabKanban.Kanban.WorkSpace.WorkspaceMemberRepo;
+
 import com.collabKanban.Kanban.authentication.DetailsOfUser;
 import com.collabKanban.Kanban.authentication.JwtService;
 import com.collabKanban.Kanban.authentication.MyuserDetailsService;
@@ -34,13 +35,13 @@ import java.util.regex.Pattern;
  *
  *  - CONNECT must carry "Authorization: Bearer <jwt>"; the user is attached
  *    to the session so later frames know who sent them.
- *  - SUBSCRIBE is allowed only to /topic/board/{boardId} for a member of
- *    that board's workspace.
+ *  - SUBSCRIBE is allowed only to /topic/board/{boardId} for a manager of the board's workspace or anyone on its team.
  *  - SEND is refused: the socket is receive-only, and with no application
  *    prefix a SEND to /topic would otherwise reach every subscriber.
  *
  * WorkspaceAccess cannot be used here: there is no HTTP SecurityContext on a
- * STOMP frame, so the user comes from the session instead.
+ * STOMP frame, so the user comes from the session and the decision from
+ * AccessPolicy, which takes the user explicitly.
  */
 @Component
 public class StompAuthInterceptor implements ChannelInterceptor {
@@ -55,14 +56,16 @@ public class StompAuthInterceptor implements ChannelInterceptor {
     private final JwtService jwtService;
     private final MyuserDetailsService userDetailsService;
     private final BoardRepo boardRepo;
-    private final WorkspaceMemberRepo workspaceMemberRepo;
+    private final AccessPolicy accessPolicy;
+    private final StompSessionUsers sessionUsers;
 
     public StompAuthInterceptor(JwtService jwtService, MyuserDetailsService userDetailsService,
-                                BoardRepo boardRepo, WorkspaceMemberRepo workspaceMemberRepo) {
+                                BoardRepo boardRepo, AccessPolicy accessPolicy, StompSessionUsers sessionUsers) {
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
         this.boardRepo = boardRepo;
-        this.workspaceMemberRepo = workspaceMemberRepo;
+        this.accessPolicy = accessPolicy;
+        this.sessionUsers = sessionUsers;
     }
 
     @Override
@@ -75,7 +78,10 @@ public class StompAuthInterceptor implements ChannelInterceptor {
 
         StompCommand command = accessor.getCommand();
         if (command == StompCommand.CONNECT || command == StompCommand.STOMP) {
-            accessor.setUser(authenticate(accessor));
+            UsernamePasswordAuthenticationToken auth = authenticate(accessor);
+            accessor.setUser(auth);
+            // Remember who is behind this session, for BoardFrameGuard on the outbound channel.
+            sessionUser(auth).ifPresent(u -> sessionUsers.put(accessor.getSessionId(), u));
         } else if (command == StompCommand.SUBSCRIBE) {
             authorizeSubscribe(accessor);
         } else if (command == StompCommand.SEND) {
@@ -121,9 +127,8 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         Board board = boardRepo.findById(boardId)
                 .orElseThrow(() -> new AccessDeniedException("Board not found"));
 
-        if (board.getWorkspace() == null
-                || workspaceMemberRepo.getRoleOfMember(user, board.getWorkspace()) == null) {
-            throw new AccessDeniedException("You are not a member of this board's workspace");
+        if (!accessPolicy.canReadBoard(user, board)) {
+            throw new AccessDeniedException("You do not have access to this board");
         }
     }
 

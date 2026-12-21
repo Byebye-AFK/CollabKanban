@@ -4,7 +4,9 @@ import com.collabKanban.Kanban.Card.Card;
 import com.collabKanban.Kanban.Response.BoardResponse;
 import com.collabKanban.Kanban.Response.CardResponse;
 import com.collabKanban.Kanban.Response.ColumResponse;
+import com.collabKanban.Kanban.Access.AccessPolicy;
 import com.collabKanban.Kanban.Team.Team;
+import com.collabKanban.Kanban.Team.TeamRole;
 import com.collabKanban.Kanban.UserSpace.Users;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -33,13 +35,25 @@ final class BoardMapper {
     private BoardMapper() {
     }
 
-    static BoardResponse toBoardResponse(Board board) {
+    /**
+     * @param manager whether the viewer manages the board's workspace
+     * @param myRole  the viewer's role on the board's team, or null
+     */
+    static BoardResponse toBoardResponse(Board board, boolean manager, TeamRole myRole) {
         BoardResponse response = new BoardResponse();
         response.setBoardId(board.getBoardId());
         response.setName(board.getName());
         response.setPosition(board.getPosition());
         Team team = board.getTeam();
         response.setTeamId(team == null ? null : team.getTeamId());
+        response.setTeamName(team == null ? null : team.getName());
+        response.setMyRole(myRole);
+        response.setIsManager(manager);
+        response.setCanEdit(AccessPolicy.canEdit(manager, myRole));
+        response.setCanManage(AccessPolicy.canManage(manager, myRole));
+        response.setCanShare(AccessPolicy.canShare(manager, myRole));
+        response.setCanInviteDirectly(AccessPolicy.canInviteDirectly(manager, myRole));
+        response.setGrantableRoles(AccessPolicy.grantableRoles(manager, myRole));
         int teamSize = teamSize(team);
         response.setKanbanMode(board.isKanbanModeOn());
         response.setTeamSize(teamSize);

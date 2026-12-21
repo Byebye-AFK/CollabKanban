@@ -1,6 +1,6 @@
 import React from 'react'
 import { describe, test, expect, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AddTeamMembersModal from '../AddTeamMembersModal'
 
@@ -45,7 +45,7 @@ describe('AddTeamMembersModal', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: /Aria Patel/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Add 2 members' }))
 
-    expect(onSubmit).toHaveBeenCalledWith([13, 12])
+    expect(onSubmit).toHaveBeenCalledWith([13, 12], 'MEMBER')
     await waitFor(() => expect(onClose).toHaveBeenCalled())
   })
 
@@ -91,5 +91,23 @@ describe('AddTeamMembersModal', () => {
     await userEvent.keyboard('{Escape}')
 
     expect(onClose).toHaveBeenCalled()
+  })
+
+  test('submits the role picked for the new people', async () => {
+    const onSubmit = vi.fn().mockResolvedValue({ added: [13], failed: [] })
+    render(<AddTeamMembersModal team={team()} onSubmit={onSubmit} onClose={vi.fn()} />)
+
+    await userEvent.selectOptions(screen.getByLabelText('Role for the people you add'), 'Can view')
+    await userEvent.click(screen.getAllByRole('checkbox')[0])
+    await userEvent.click(screen.getByRole('button', { name: /^Add 1 member/ }))
+
+    expect(onSubmit).toHaveBeenCalledWith([expect.any(Number)], 'VIEWER')
+  })
+
+  test('shows role labels, never enum names', () => {
+    render(<AddTeamMembersModal team={team()} onSubmit={vi.fn()} onClose={vi.fn()} />)
+
+    const labels = within(screen.getByLabelText('Role for the people you add')).getAllByRole('option').map(o => o.textContent)
+    expect(labels).toEqual(['Can manage', 'Can edit', 'Can view'])
   })
 })

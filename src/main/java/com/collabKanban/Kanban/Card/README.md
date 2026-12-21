@@ -57,9 +57,12 @@ This is the live update the frontend's `useBoard` hook subscribes to.
   - 400 if `targetColumnId` or `position` is missing; 404 for a missing card,
     checked before the card is used.
   - If `req.version` is sent and differs from the card's `@Version`, it throws
-    409 "Someone else changed this card first. Reload and try again." A 409 can
-    also come from `OptimisticLockingFailureException` when another move
-    commits between this transaction's load and flush
+    409 with `CardService.STALE_CARD_MESSAGE` ("Someone else changed this card
+    first. Reload and try again."). That message stays card-specific because
+    the check is card-specific. A 409 can also come from
+    `OptimisticLockingFailureException` when another move commits between this
+    transaction's load and flush; that one gets the entity-neutral global
+    message "Someone else changed this first. Reload and try again."
     (see [`../Errors/README.md`](../Errors/README.md)).
   - The target column must exist (404) and be on the card's board, otherwise
     400 "Cards can only move within their board".

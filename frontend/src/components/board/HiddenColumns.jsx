@@ -26,9 +26,10 @@ function HiddenRow({ column, onShow, onMoveCard, warning }) {
     <li
       className={`brd-hidden-row${isOver ? ' is-over' : ''}`}
       aria-label={`${column.name}, ${count} ${count === 1 ? 'card' : 'cards'}`}
-      onDragOver={e => { e.preventDefault(); setOver(true) }}
+      onDragOver={e => { if (!onMoveCard) return; e.preventDefault(); setOver(true) }}
       onDragLeave={() => setOver(false)}
       onDrop={e => {
+        if (!onMoveCard) return
         e.preventDefault()
         setOver(false)
         const data = readDrop(e)

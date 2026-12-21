@@ -4,7 +4,7 @@
 Teams library row and the dialogs that create teams and add people to them. `PeoplePicker` is also reused by `../board/CreateBoardModal.jsx`.
 
 ## Interface
-- `TeamCard` (default export) `{ team, index = 0, largest = 1, onAddMembers }` — reads `team.{ name, workspaceName, memberCount, role }`; size meter is `memberCount / largest` [TeamCard.jsx:TeamCard]
+- `TeamCard` (default export) `{ team, index = 0, largest = 1, onAddMembers }` — reads `team.{ name, workspaceName, memberCount, myRole, isManager, capabilities }`; `TeamMembersModal` and `DeleteTeamModal` handle roles, removal and typed-name team deletion; size meter is `memberCount / largest` [TeamCard.jsx:TeamCard]
 - `CreateTeamModal` (default export) `{ workspaces, initialWorkspaceId, onSubmit, onClose }` — `onSubmit({ name, workspaceId })` resolves on success, rejects with a user-facing message [CreateTeamModal.jsx:CreateTeamModal]
 - `AddTeamMembersModal` (default export) `{ team, onSubmit, onClose }` — `onSubmit(userIds)` must resolve to `{ added, failed }` (`failed: {userId, message}[]`) [AddTeamMembersModal.jsx:AddTeamMembersModal]
 - `PeoplePicker` (default export) `{ people, selected, onToggle, children }` — checkbox list; `selected` is a caller-owned `Set` of user ids [PeoplePicker.jsx:PeoplePicker]

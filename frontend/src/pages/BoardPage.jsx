@@ -4,14 +4,15 @@ import { useBoardTeam } from '../hooks/useBoardTeam'
 import AppShell from '../components/shell/AppShell'
 import PageHeader from '../components/shell/PageHeader'
 import GooeyInput from '../components/ui/GooeyInput'
-import { BoardIcon, PlusIcon, RefreshIcon, TrashIcon, WarnIcon } from '../components/shell/icons'
+import { BoardIcon, InviteIcon, PlusIcon, RefreshIcon, TrashIcon, WarnIcon } from '../components/shell/icons'
 import KanbanBoard from '../components/KanbanBoard'
 import BoardMembers from '../components/board/BoardMembers'
 import DisplayMenu from '../components/board/DisplayMenu'
 import KanbanModeToggle from '../components/board/KanbanModeToggle'
 import AddTeamMembersModal from '../components/teams/AddTeamMembersModal'
 import { deleteBoard } from '../api/boardApi'
-import { canDeleteBoard } from '../api/boardsApi'
+import ShareDialog from '../components/invites/ShareDialog'
+import { canEditBoard, canManageBoard, canShareBoard, REASONS } from '../api/capabilities'
 import { getCachedWorkspaces, forgetBoard, forgetVisit } from '../api/dashboardApi'
 import { BOARD_VIEWS, filterColumnsByView } from '../api/boardStatus'
 import { getHidden, toggleHidden, partitionColumns, getDisplay, setDisplay } from '../api/boardPrefsApi'
@@ -73,6 +74,7 @@ export default function BoardPage({
   const { team, canManage, addMembers: addTeamMembers } = useBoardTeam(workspace, board?.teamId)
   const [addingPeople, setAddingPeople] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [notice, setNotice] = useState(null)
 
   const [query, setQuery] = useState('')
@@ -91,8 +93,8 @@ export default function BoardPage({
 
   // The Kanban limits follow the team size, which only the server counts,
   // so a bigger team means reloading the board for its new limits.
-  const addMembers = useCallback(async (userIds) => {
-    const result = await addTeamMembers(userIds)
+  const addMembers = useCallback(async (userIds, role) => {
+    const result = await addTeamMembers(userIds, role)
     if (result?.added?.length > 0) loadBoard(boardId)
     return result
   }, [addTeamMembers, loadBoard, boardId])
@@ -146,7 +148,12 @@ export default function BoardPage({
   }, [notice])
 
   const title = board?.name || boardName || (boardId ? `Board ${boardId}` : 'Board')
-  const canDelete = canDeleteBoard(workspace?.role)
+  // Both come from the server's flags on the board. Until the board has
+  // loaded nothing is shown, so nothing is offered either.
+  const canEdit = canEditBoard(board)
+  const canDelete = canManageBoard(board)
+  const canShare = canShareBoard(board)
+  const teamName = team?.name || board?.teamName || 'this team'
 
   const handleDeleteBoard = async () => {
     if (!window.confirm(`Delete "${title}" and all of its columns and cards?`)) return
@@ -199,6 +206,7 @@ export default function BoardPage({
         onChangeColumnType={handleChangeColumnType}
         onShowColumn={toggleColumn}
         onMoveCard={moveCard}
+        readOnly={!canEdit}
       />
     )
   })()
@@ -226,11 +234,28 @@ export default function BoardPage({
             Offline
           </span>
         )}
+        {board && !canEdit && (
+          <span className="brd-view-only" role="status" title={REASONS.viewOnly}>
+            View only
+          </span>
+        )}
+        {canShare && (
+          <button
+            type="button"
+            className="ui-iconbtn"
+            aria-label={`Invite to team ${teamName}`}
+            title={`Invite to team ${teamName}`}
+            onClick={() => setSharing(true)}
+          >
+            <InviteIcon size={15} />
+          </button>
+        )}
         {team && (
           <BoardMembers
             teamName={team.name}
             members={team.members}
             onAddPeople={canManage ? () => setAddingPeople(true) : undefined}
+            addPeopleDisabledReason={canManage ? undefined : REASONS.addPeople}
           />
         )}
       </PageHeader>
@@ -269,14 +294,16 @@ export default function BoardPage({
           <button className="ui-iconbtn" onClick={() => loadBoard(boardId)} aria-label="Refresh" title="Refresh">
             <RefreshIcon size={15} />
           </button>
-          {board && (
+          {board && canEdit && (
             <KanbanModeToggle board={board} columns={allColumns} onToggle={handleToggleKanban} />
           )}
           <DisplayMenu display={display} onChange={changeDisplay} />
-          <button className="ui-btn" onClick={() => setCreateColumnOpen(true)}>
-            <PlusIcon size={12} />
-            Column
-          </button>
+          {canEdit && (
+            <button className="ui-btn" onClick={() => setCreateColumnOpen(true)}>
+              <PlusIcon size={12} />
+              Column
+            </button>
+          )}
           {canDelete && (
             <button
               type="button"
@@ -292,6 +319,10 @@ export default function BoardPage({
       </div>
 
       {body}
+
+      {sharing && canShare && (
+        <ShareDialog board={board} teamName={teamName} onClose={() => setSharing(false)} />
+      )}
 
       {addingPeople && team && (
         <AddTeamMembersModal

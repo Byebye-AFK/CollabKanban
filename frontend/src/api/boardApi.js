@@ -1,33 +1,4 @@
-import { parseApiError } from './apiError'
-import { API_BASE_URL } from './config'
-
-// ── Base URL ─────────────────────────────────────────────────
-// Set VITE_API_URL to your Spring Boot origin for deployments (see config.js).
-const BASE_URL = API_BASE_URL
-
-// ── Helpers ──────────────────────────────────────────────────
-async function request(path, options = {}) {
-  const token = localStorage.getItem('jwt_token')
-
-  const res = await fetch(`${BASE_URL}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
-    ...options,
-  })
-
-  // err.status carries the code (callers branch on it — e.g. 409 is an
-  // optimistic-lock conflict, handled differently from a generic failure);
-  // err.message is now the backend's own message, not a generic string.
-  if (!res.ok) throw await parseApiError(res)
-
-  // 204 No Content → return null
-  if (res.status === 204) return null
-
-  return res.json()
-}
+import { request } from './client'
 
 // ── Board ─────────────────────────────────────────────────────
 
@@ -41,19 +12,19 @@ export async function getBoard(boardId) {
 
 /**
  * POST /board/create
- * The server treats the team as optional, but every board in the UI
- * belongs to one, so both name and team are checked here first.
- * @param {{ name: string, workspaceId: number, teamId: number, position?: number }} payload
+ * Every board belongs to a team. With a `teamId` the board joins that
+ * team; without one the server creates a team named after the board
+ * (workspace managers only), so no teamId is sent at all.
+ * @param {{ name: string, workspaceId: number, teamId?: number|null, position?: number }} payload
  * @returns {Promise<{ boardId: number, name: string, teamId: number, columns: Array }>}
  */
 export async function createBoard({ name, workspaceId, teamId, position = 0 } = {}) {
   const boardName = (name || '').trim()
   if (!boardName) throw new Error('Give the board a name.')
   if (workspaceId == null) throw new Error('Pick a workspace for the board.')
-  if (teamId == null) throw new Error('Pick a team for the board.')
   return request('/board/create', {
     method: 'POST',
-    body: JSON.stringify({ name: boardName, workspaceId, teamId, position }),
+    body: JSON.stringify({ name: boardName, workspaceId, ...(teamId != null ? { teamId } : {}), position }),
   })
 }
 

@@ -1,0 +1,24 @@
+.inv-stack { display: flex; flex-direction: column; gap: 14px; }
+.inv-explain { margin: 0; }
+.inv-row { display: flex; gap: 8px; }
+.inv-warn { margin: 6px 0 0; font-size: var(--fs-12); font-weight: 500; color: var(--danger); }
+.inv-heading { margin: 0 0 6px; font-size: var(--fs-13); font-weight: 600; color: var(--text-1); }
+.inv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.inv-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-13); }
+.inv-item-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.inv-created { padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-subtle); }
+
+/* Full-page invitation and waiting screens */
+.inv-screen { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; overflow: auto; }
+.inv-card { width: 100%; max-width: 420px; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius-md, 8px); background: var(--bg-surface); display: flex; flex-direction: column; gap: 14px; }
+.inv-card h1 { margin: 0; font-size: var(--fs-18, 18px); color: var(--text-1); }
+.inv-card p { margin: 0; color: var(--text-2, inherit); }
+.inv-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.inv-banner { margin: 12px 16px 0; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-surface); font-size: 14px; }
+
+/* Badges */
+.inv-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; border: none; }
+button.inv-badge { cursor: pointer; }
+.inv-request { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.inv-request-actions { display: flex; align-items: center; gap: 8px; }
+.inv-mine { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-surface); }

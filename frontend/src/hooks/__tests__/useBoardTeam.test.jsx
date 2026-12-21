@@ -16,9 +16,9 @@ const aria = { userId: 13, name: 'Aria Patel', email: 'aria@example.com' }
 const workspace = (overrides = {}) => ({
   workspaceId: 1,
   name: 'Product Core',
-  role: 'OWNER',
+  isManager: false,
   people: [dan, aria],
-  teams: [{ id: 7, name: 'Design', memberCount: 1, members: [sara] }],
+  teams: [{ id: 7, name: 'Design', memberCount: 1, members: [sara], capabilities: { canManageTeam: true } }],
   ...overrides,
 })
 
@@ -45,18 +45,18 @@ describe('useBoardTeam', () => {
     expect(result.current.canManage).toBe(false)
   })
 
-  test('lets owners and admins manage the team', () => {
-    const owner = renderHook(() => useBoardTeam(workspace({ role: 'OWNER' }), 7))
-    const admin = renderHook(() => useBoardTeam(workspace({ role: 'ADMIN' }), 7))
+  test('lets people manage the team only when the team\'s flag says so', () => {
+    const allowed = renderHook(() => useBoardTeam(workspace(), 7))
+    const refused = renderHook(() => useBoardTeam(workspace({
+      teams: [{ id: 7, name: 'Design', members: [sara], capabilities: { canManageTeam: false } }],
+    }), 7))
+    const missing = renderHook(() => useBoardTeam(workspace({
+      teams: [{ id: 7, name: 'Design', members: [sara] }],
+    }), 7))
 
-    expect(owner.result.current.canManage).toBe(true)
-    expect(admin.result.current.canManage).toBe(true)
-  })
-
-  test('keeps plain members from managing the team', () => {
-    const { result } = renderHook(() => useBoardTeam(workspace({ role: 'MEMBER' }), 7))
-
-    expect(result.current.canManage).toBe(false)
+    expect(allowed.result.current.canManage).toBe(true)
+    expect(refused.result.current.canManage).toBe(false)
+    expect(missing.result.current.canManage).toBe(false)
   })
 
   test('adds the chosen people through the team endpoint', async () => {
@@ -65,7 +65,7 @@ describe('useBoardTeam', () => {
 
     await act(async () => { await result.current.addMembers([12]) })
 
-    expect(addTeamMembers).toHaveBeenCalledWith(7, [12])
+    expect(addTeamMembers).toHaveBeenCalledWith(7, [12], 'MEMBER')
   })
 
   test('shows newly added people on the team straight away', async () => {
@@ -74,7 +74,7 @@ describe('useBoardTeam', () => {
 
     await act(async () => { await result.current.addMembers([12]) })
 
-    expect(result.current.team.members).toEqual([sara, dan])
+    expect(result.current.team.members).toEqual([sara, { ...dan, role: 'MEMBER' }])
     expect(result.current.team.memberCount).toBe(2)
   })
 
@@ -97,7 +97,7 @@ describe('useBoardTeam', () => {
     let outcome
     await act(async () => { outcome = await result.current.addMembers([12, 13]) })
 
-    expect(result.current.team.members).toEqual([sara, dan])
+    expect(result.current.team.members).toEqual([sara, { ...dan, role: 'MEMBER' }])
     expect(outcome.failed).toEqual([{ userId: 13, message: 'Not allowed' }])
   })
 

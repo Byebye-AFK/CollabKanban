@@ -1,5 +1,6 @@
 package com.collabKanban.Kanban.Card;
 
+import com.collabKanban.Kanban.Access.AccessPolicy;
 import com.collabKanban.Kanban.Boards.Board;
 import com.collabKanban.Kanban.Boards.Colum;
 import com.collabKanban.Kanban.Boards.ColumRepo;
@@ -37,13 +38,14 @@ class CardServiceTest {
     @Mock private ColumRepo columRepo;
     @Mock private UserRepo userRepo;
     @Mock private WorkspaceAccess access;
+    @Mock private AccessPolicy policy;
     @Mock private ApplicationEventPublisher events;
 
     private CardService service;
 
     @BeforeEach
     void setUp() {
-        service = new CardService(cardRepo, columRepo, userRepo, access, events);
+        service = new CardService(cardRepo, columRepo, userRepo, access, policy, events);
     }
 
     // ── Fixtures ─────────────────────────────────────────────
@@ -89,6 +91,66 @@ class CardServiceTest {
 
     private static HttpStatus statusOf(ResponseStatusException ex) {
         return HttpStatus.valueOf(ex.getStatusCode().value());
+    }
+
+    // ── Assignee ─────────────────────────────────────────────
+    private Users assignee() {
+        Users u = new Users();
+        u.setUserId(7L);
+        u.setName("Grace");
+        return u;
+    }
+
+    @Test
+    void assigneeWhoCanReadTheBoardIsAccepted() {
+        Board board = board(1L);
+        Colum column = column(10L, board);
+        Users grace = assignee();
+        when(columRepo.findById(10L)).thenReturn(Optional.of(column));
+        when(cardRepo.lockColumn(10L)).thenReturn(Optional.of(column));
+        when(userRepo.findById(7L)).thenReturn(Optional.of(grace));
+        when(policy.canReadBoard(grace, board)).thenReturn(true);
+        when(cardRepo.save(any(Card.class))).thenAnswer(inv -> inv.getArgument(0));
+        CreateCardReq req = create("Task", 10L, 1000L);
+        req.setAssignedTo(7L);
+
+        CardResponse res = service.createCard(req);
+
+        assertEquals(7L, res.getAssignedTo());
+    }
+
+    @Test
+    void assigneeWhoCannotReadTheBoardIs400AndNothingIsSaved() {
+        Board board = board(1L);
+        Colum column = column(10L, board);
+        Users grace = assignee();
+        when(columRepo.findById(10L)).thenReturn(Optional.of(column));
+        when(cardRepo.lockColumn(10L)).thenReturn(Optional.of(column));
+        when(userRepo.findById(7L)).thenReturn(Optional.of(grace));
+        when(policy.canReadBoard(grace, board)).thenReturn(false);
+        CreateCardReq req = create("Task", 10L, 1000L);
+        req.setAssignedTo(7L);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.createCard(req));
+
+        assertEquals(HttpStatus.BAD_REQUEST, statusOf(ex));
+        assertEquals("That person can't be assigned on this board", ex.getReason());
+        verify(cardRepo, never()).save(any());
+    }
+
+    @Test
+    void anUnknownAssigneeIdGetsTheSameGeneric400() {
+        Colum column = column(10L, board(1L));
+        when(columRepo.findById(10L)).thenReturn(Optional.of(column));
+        when(cardRepo.lockColumn(10L)).thenReturn(Optional.of(column));
+        when(userRepo.findById(7L)).thenReturn(Optional.empty());
+        CreateCardReq req = create("Task", 10L, 1000L);
+        req.setAssignedTo(7L);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.createCard(req));
+
+        assertEquals(HttpStatus.BAD_REQUEST, statusOf(ex));
+        assertEquals("That person can't be assigned on this board", ex.getReason());
     }
 
     // ── Move ─────────────────────────────────────────────────
@@ -217,6 +279,7 @@ class CardServiceTest {
     @Test
     void createHonoursClientPosition() {
         Colum column = column(10L, board(1L));
+        when(columRepo.findById(10L)).thenReturn(Optional.of(column));
         when(cardRepo.lockColumn(10L)).thenReturn(Optional.of(column));
         when(cardRepo.save(any(Card.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -228,8 +291,20 @@ class CardServiceTest {
     }
 
     @Test
+    void createIsAuthorisedBeforeTheColumnRowLockIsTaken() {
+        Colum column = column(10L, board(1L));
+        when(columRepo.findById(10L)).thenReturn(Optional.of(column));
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(access).requireBoardEditor(column.getBoard());
+
+        assertThrows(ResponseStatusException.class, () -> service.createCard(create("T", 10L, null)));
+
+        verify(cardRepo, never()).lockColumn(any());
+    }
+
+    @Test
     void createInEmptyColumnUses1000() {
         Colum column = column(10L, board(1L));
+        when(columRepo.findById(10L)).thenReturn(Optional.of(column));
         when(cardRepo.lockColumn(10L)).thenReturn(Optional.of(column));
         when(cardRepo.findTop(column)).thenReturn(null);
         when(cardRepo.save(any(Card.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -242,6 +317,7 @@ class CardServiceTest {
     @Test
     void createAfterExistingCardAddsStep() {
         Colum column = column(10L, board(1L));
+        when(columRepo.findById(10L)).thenReturn(Optional.of(column));
         when(cardRepo.lockColumn(10L)).thenReturn(Optional.of(column));
         when(cardRepo.findTop(column)).thenReturn(card(5L, column, 0L)); // position 1000
         when(cardRepo.save(any(Card.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -268,12 +344,13 @@ class CardServiceTest {
 
     @Test
     void createInMissingColumnIs404() {
-        when(cardRepo.lockColumn(10L)).thenReturn(Optional.empty());
+        when(columRepo.findById(10L)).thenReturn(Optional.empty());
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                 () -> service.createCard(create("Title", 10L, null)));
 
         assertEquals(HttpStatus.NOT_FOUND, statusOf(ex));
+        verify(cardRepo, never()).lockColumn(any());
     }
 
     // ── Delete ───────────────────────────────────────────────

@@ -1,81 +1,60 @@
 # Team
 
 ## Overview
-Teams inside a workspace: create a team, add and remove members. The package
-has two JPA entities (`Team`, `TeamMembers`), two repositories, two services
-and one controller under `/team`. Whether a user may change a team board is
-decided by `WorkSpace/WorkspaceAccess.requireBoardEditor`, not by this package.
+Teams inside a workspace and the roles people hold on them. Each
+`team_members` row carries a `TeamRole` (`TEAM_LEADER`, `MEMBER`, `VIEWER`),
+who added the person (`addedBy`, null once that account is deleted) and when
+(`addedAt`). Who may do what is decided by `Access/AccessPolicy` and applied by
+`WorkSpace/WorkspaceAccess`; the "a team always has a Team Leader" guard is
+`Access/LeadershipService`.
 
 ## Interface
-- `TeamController` (`@RequestMapping("team")`). No endpoint reads the
-  `Authorization` header itself; the services take the caller from
-  `WorkspaceAccess.currentUser()`.
-  - `POST /team/add`: body `CreateTeamReq`, returns `TeamResponse`
-    (`teamId`, `teamName`, `count`, empty `members`).
-  - `POST /team/addMember`: body `TeamMemberCreateReq`, returns
-    `TeamMemberRes`.
-  - `DELETE /team/removeMember`: body `TeamMemberCreateReq`, returns
-    `TeamMemberRes`.
-- `TeamService`: `createTeam(CreateTeamReq)` (`@Transactional`).
-- `TeamMembersService`:
-  - `addMembers(TeamMemberCreateReq)` (`@Transactional`).
-  - `removeMembers(TeamMemberCreateReq)` (`@Transactional`).
-- `Team` (`@Entity`):
-  - `teamId`: IDENTITY.
-  - `name`.
-  - `count` (default 0).
-  - `teamMembers`: `@OneToMany(mappedBy="teams", cascade=ALL)`.
-  - `workspaces`: `@ManyToOne` on `workspaceId`.
-  - `boards`: `@OneToMany(mappedBy="team")`, no cascade.
-- `TeamMembers` (`@Entity`):
-  - `teamMemberId`: IDENTITY.
-  - `members`: `@ManyToOne Users` on `userId`.
-  - `teams`: `@ManyToOne Team` on `teamId`.
-  - Table constraint: `@UniqueConstraint(userId, teamId)`.
-- `TeamRepo`:
-  - `findByteamId(Long)`.
-  - `deleteByUserandTeam(Users, Team)`: a JPQL `DELETE` marked `@Modifying`
-    (`clearAutomatically=true`), `@Transactional`.
-- `TeamMemberRepo`: `findBymembers(Users)`, `findByteams(Team)`,
-  `existsByMembersAndTeams(Users, Team)`.
+- `TeamController` (`@RequestMapping("team")`). The caller comes from
+  `WorkspaceAccess.currentUser()`, never from the request.
+  - `POST /team/add`: body `CreateTeamReq`, manager only; the creator becomes
+    the team's TEAM_LEADER. Returns `TeamResponse`.
+  - `POST /team/addMember`: body `TeamMemberCreateReq` (`userId`, `teamId`,
+    optional `role`, default MEMBER). Manager or the team's Team Leader. The
+    person must already be in the workspace. Returns `TeamMemberRes`.
+  - `PUT /team/{teamId}/members/{userId}/role`: body `{role}`
+    (`TeamRoleReq`). Manager or Team Leader; leader guard. Returns the updated
+    `TeamResponse`.
+  - `DELETE /team/removeMember`: body `TeamMemberCreateReq`. Manager or Team
+    Leader, or the person themselves (leave); leader guard. Returns `TeamMemberRes`.
+  - `DELETE /team/{teamId}?confirm=<exact team name>`: manager only. 400 "Type
+    the team name to confirm" on a mismatch. Deletes the team's boards (through
+    `BoardService.deleteBoardUnchecked`), memberships and the team.
+- `TeamService`: `createTeam(CreateTeamReq)`, `deleteTeam(Long, String)`.
+- `TeamMembersService`: `addMembers`, `removeMembers`, `changeRole(teamId, userId, role)`.
+- `TeamMapper`: pure `Team` to `TeamResponse` mapping for one viewer (their
+  `myRole`, member list, `capabilities`), plus `toUserResponse`.
+- `Team` (`@Entity`): `teamId`, `name`, `count`, `version` (`@Version`),
+  `teamMembers` (cascade ALL), `workspaces`, `boards` (no cascade).
+- `TeamMembers` (`@Entity`): `members` (user), `teams`, `role`, `addedBy`,
+  `addedAt`; unique (userId, teamId). The database CHECK only allows the three roles.
+- `TeamRepo`: `findByteamId`, `lockTeam(Long)` (pessimistic write),
+  `deleteByUserandTeam` (bulk JPQL delete, clears the persistence context).
+- `TeamMemberRepo`: `findRole`, `findByMembersAndTeams`, `countByTeams`,
+  `countByTeamsAndRole`, `findTeamsLedBy`, `findTeamsOf`, `clearAddedBy`, plus
+  the older finders.
 
 ## Invariants
-- Every write needs the caller to be `OWNER` or `ADMIN` of the team's
-  workspace (`WorkspaceAccess.requireManager`): 403 otherwise.
-- `createTeam` checks, in order:
-  1. 400 "Give the team a name" for a missing or blank name (trimmed).
-  2. 400 "workSpaceId is required".
-  3. 404 "Workspace not found".
-  4. 403 unless the caller manages the workspace.
-- `addMembers` checks, in order:
-  1. 400 if `req`, `userId` or `teamId` is null.
-  2. 404 "Team not found".
-  3. 400 "Team is not attached to a workspace".
-  4. 403 unless the caller manages the workspace.
-  5. 404 "User not found".
-  6. 400 "`<name>` is not a member of this workspace".
-  7. 409 "`<name>` is already on `<team>`".
-- `removeMembers` checks, in order:
-  1. 400 if `req`, `userId` or `teamId` is null.
-  2. 404 "Team not found", 404 "User not found".
-  3. 400 "Team is not attached to a workspace".
-  4. 403 unless the caller manages the workspace.
-  5. 404 "`<name>` is not on `<team>`".
-- `Team.count` always equals the number of `TeamMembers` rows after a write:
-  add and remove both recompute it from `findByteams(team)`.
-- The database also enforces that each (userId, teamId) pair is unique.
+- `addMembers` checks: 400 ids missing; 404 team; 403 unless manager/Team
+  Leader; 404 user; 400 "`<name>` is not in this workspace"; 409 already on the team.
+- `removeMembers`: anyone may remove themselves, otherwise manager/Team Leader
+  (403); 404 if not on the team; then the leader guard (409).
+- `changeRole`: 400 without a role; manager/Team Leader; 404 if not on the
+  team; the guard runs for every change away from TEAM_LEADER.
+- `Team.count` always equals the number of `TeamMembers` rows after a write.
+- Every role change is logged at INFO (`team_role_changed`,
+  `team_member_added`, `team_member_removed`, `team_created`, `team_deleted`),
+  with ids only, no names or emails.
 
 ## Side Effects
-- `createTeam` saves the `Team` (`count = 1`) and a `TeamMembers` row for the
-  creator in one transaction.
-- `addMembers` saves a `TeamMembers` row, then recomputes and saves
-  `team.count`, in one transaction.
-- `removeMembers` deletes the row with a bulk JPQL `DELETE`, which clears the
-  persistence context, so it re-reads the team before writing the recomputed
-  count. All in one transaction.
-- Deleting a `Team` cascades to its `TeamMembers` but not to its boards.
+- `createTeam` saves the team (`count = 1`) and the creator's TEAM_LEADER row.
+- `deleteTeam` deletes boards (columns and cards cascade), then the team and
+  its `TeamMembers` (cascade); the database also cascades on `team_id`.
 
 ## Verification
-- Unit tests: `src/test/java/com/collabKanban/Kanban/Team/`
-  (`TeamServiceTest`, `TeamMembersServiceTest`).
-- Run: `mvn test` (from the repository root)
+- `TeamServiceTest`, `TeamMembersServiceTest` (Mockito) and
+  `WorkSpace/PerTeamRolesIntegrationTest`. Run: `mvn test`.

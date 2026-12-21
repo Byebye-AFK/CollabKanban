@@ -42,6 +42,7 @@ export default function CreateTeamModal({ workspaces, initialWorkspaceId, onSubm
       title="Create a team"
       kicker="Teams"
       onClose={onClose}
+      busy={submitting}
       footer={
         <>
           <button type="button" className="ui-btn is-ghost" onClick={onClose}>Cancel</button>

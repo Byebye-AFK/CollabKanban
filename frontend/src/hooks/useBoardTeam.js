@@ -1,10 +1,11 @@
 import { useState, useMemo, useCallback } from 'react'
 import {
   teamForBoard,
-  canManageTeam,
   addTeamMembers,
   withTeamMembers,
 } from '../api/teamsApi'
+import { canManageTeam } from '../api/capabilities'
+import { DEFAULT_TEAM_ROLE } from '../api/roleLabels'
 
 /**
  * useBoardTeam
@@ -24,12 +25,14 @@ export function useBoardTeam(workspace, teamId) {
   const current = local.source === workspace ? local.value : workspace
 
   const team = useMemo(() => teamForBoard(current, teamId), [current, teamId])
-  const canManage = team !== null && canManageTeam(current?.role)
+  const canManage = team !== null && canManageTeam(team)
 
-  const addMembers = useCallback(async (userIds) => {
-    const result = await addTeamMembers(team.id, userIds)
+  const addMembers = useCallback(async (userIds, role = DEFAULT_TEAM_ROLE) => {
+    const result = await addTeamMembers(team.id, userIds, role)
     if (result.added.length > 0) {
-      const people = team.workspacePeople.filter(p => result.added.includes(p.userId))
+      const people = team.workspacePeople
+        .filter(p => result.added.includes(p.userId))
+        .map(p => ({ ...p, role }))
       setLocal(prev => {
         const base = prev.source === workspace ? prev.value : workspace
         return { source: workspace, value: withTeamMembers(base, team.id, people) }

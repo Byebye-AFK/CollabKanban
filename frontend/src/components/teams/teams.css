@@ -35,3 +35,8 @@
   color: var(--text-3);
   font-size: var(--fs-13);
 }
+
+/* Team members dialog: name, role select, action. */
+.tms-member-row { cursor: default; }
+.tms-member-row .tms-person-text { flex: 1; }
+.tms-role-select { width: auto; min-width: 110px; }

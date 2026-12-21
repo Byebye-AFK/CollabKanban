@@ -15,7 +15,7 @@ Board-page add-ons that sit around the Kanban stage: the header's team-members p
 - `DisplayMenu` keeps only its open/closed state. The option values are owned by the caller [DisplayMenu.jsx:DisplayMenu]
 - The `BoardMembers` and `DisplayMenu` popovers close on an outside press or Escape, through `useDismiss` [BoardMembers.jsx:BoardMembers, DisplayMenu.jsx:DisplayMenu]
 - `CreateBoardModal` fetches nothing. Teams come from `workspace.teams` and candidate people from `availableMembers({ members: team.members, workspacePeople: workspace.people })` [CreateBoardModal.jsx:CreateBoardModal]
-- The people list appears only when `canManageTeam(workspace.role)` is true. Otherwise `userIds` is always `[]` [CreateBoardModal.jsx:PeopleSection, createBoard]
+- The people list appears only when `canManageTeam(team)` is true for the picked team. Otherwise `userIds` is always `[]` [CreateBoardModal.jsx:PeopleSection, createBoard]
 - The submit button needs a trimmed non-empty name, a chosen team, and no submission in flight. Team ids are compared as strings [CreateBoardModal.jsx:canSubmit, team]
 - Only people still listed as candidates are sent, in the order the list shows them [CreateBoardModal.jsx:createBoard]
 - A partial failure (`result.failed` is non-empty) means the board already exists. The dialog then stays open, disables the name and team fields, lists who was not added, and turns the primary button into "Open board" (calls `result.open()`), so a retry cannot create a second board [CreateBoardModal.jsx:createBoard, handleSubmit, submitLabel]

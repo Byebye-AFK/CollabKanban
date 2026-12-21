@@ -9,7 +9,8 @@ validation annotations. Each service validates the fields it needs and answers
 ## Interface
 | Class | Fields | Used for |
 |---|---|---|
-| `AddWorkspaceMember` | `Long userId`, `Long workSpaceId`, `Role role` (`WorkSpace.Role`) | `POST /member/addmembership` |
+| `ManagerReq` | `Long userId` | `POST /workspace/{id}/managers` |
+| `TeamRoleReq` | `TeamRole role` | `PUT /team/{teamId}/members/{userId}/role` |
 | `CreateBoardReq` | `String name`, `Long workspaceId`, `Long position`, `Long teamId` (optional) | `POST /board/create` |
 | `CreateCardReq` | `String title` (declared `public`), `String description`, `Long columnId`, `Long assignedTo`, `Long position` | `POST /card/create` |
 | `CreateColumReq` | `String name`, `Long boardId`, `Long position` | `POST /column/create` |

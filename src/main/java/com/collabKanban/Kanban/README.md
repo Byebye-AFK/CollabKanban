@@ -12,11 +12,10 @@ request/response types, error mapping, security and STOMP messaging.
 - Sub-packages:
   - [`UserSpace`](./UserSpace/README.md): the `Users` entity, signup, login
     (JWT), self-service account delete. `/user/**`.
-  - [`WorkSpace`](./WorkSpace/README.md): workspaces, membership, the `Role`
-    enum, `GET /workspace/mine` (the main read used by the frontend), and
-    `WorkspaceAccess`, the shared permission check. `/workspace/**`,
-    `/member/**`.
-  - [`Team`](./Team/README.md): teams within a workspace, member add/remove.
+  - [`WorkSpace`](./WorkSpace/README.md): workspaces and their managers,
+    `GET /workspace/mine` (the main read used by the frontend), and
+    `WorkspaceAccess`, the shared permission check. `/workspace/**`.
+  - [`Team`](./Team/README.md): teams within a workspace, per-team roles (`TeamRole`), member add/remove/role change, team delete.
     `/team/**`.
   - [`Boards`](./Boards/README.md): `Board` and `Colum` entities, their
     services and `BoardMapper`. `/board/**`, `/column/**`.
@@ -25,26 +24,38 @@ request/response types, error mapping, security and STOMP messaging.
   - [`DTO`](./DTO/README.md): request bodies.
   - [`Response`](./Response/README.md): response shapes (Workspace → Board →
     Column → Card nesting).
+  - [`Access`](./Access/README.md): `AccessPolicy`, the pure yes/no access
+    rules shared by HTTP (`WorkspaceAccess`) and STOMP.
   - [`Errors`](./Errors/README.md): `GlobalExceptionHandler`, which maps
     optimistic-lock, not-found and constraint-violation exceptions.
   - [`authentication`](./authentication/README.md): Spring Security, JWT,
     Google OAuth2, CORS.
+  - [`Invite`](./Invite/README.md): share links and join requests (`POST /invites`, `/invites/preview`,
+    `/invites/accept`, `GET /teams/{id}/invites`, `DELETE /invites/{id}`, `GET /teams/{id}/join-requests`,
+    `POST /join-requests/{id}/approve|reject`, `GET /join-requests/status|mine`).
   - [`Websockets`](./Websockets/README.md): the receive-only STOMP endpoint
     `/ws`, its CONNECT/SUBSCRIBE checks and the simple broker on `/topic`.
 
 ## Invariants
-- Permissions are decided in one place, `WorkSpace/WorkspaceAccess`, always
-  from the caller that `JwtFilter` put in the SecurityContext, never from an
+- Permissions are decided by `Access/AccessPolicy` (pure rules, user passed in);
+  `WorkSpace/WorkspaceAccess` applies them to HTTP requests, always from the caller that `JwtFilter` put in the SecurityContext, never from an
   id in the request body:
-  - any workspace role can read;
-  - OWNER, ADMIN and MEMBER can change boards, columns and cards (a MEMBER
-    must also be on the board's team when it has one);
-  - OWNER and ADMIN manage workspace and team membership.
+  - roles live on the team (`TEAM_LEADER`, `MEMBER`, `VIEWER`); a workspace
+    has only managers;
+  - a board is readable by its workspace's managers and anyone on its team;
+    editable by managers, TEAM_LEADERs and MEMBERs; VIEWERs are read-only;
+  - managers create and delete teams and manage managers; a Team Leader
+    manages their team's people and boards;
+  - a team always keeps a Team Leader and a workspace a manager
+    (`Access/LeadershipService`, row locks); the full table is in
+    [`Access`](./Access/README.md).
 - Cross-package service calls:
   - `Boards`, `Card`, `Team` and `WorkSpace` services →
-    `WorkSpace.WorkspaceAccess`.
+    `WorkSpace.WorkspaceAccess` (which uses `Access.AccessPolicy`);
+    `Team` and `UserSpace` services → `Access.LeadershipService`;
+    `Team.TeamService` → `Boards.BoardService.deleteBoardUnchecked`.
   - `WorkSpace.WorkspaceService.getMyWorkspaces` →
-    `Boards.BoardService.toResponse` (maps loaded boards, no re-query).
+    `Boards.BoardService.toResponse(board, isManager, role)` (maps loaded boards, no re-query).
   - `UserSpace` → `authentication.JwtService` to issue tokens.
   - `authentication` and `Websockets` → `UserSpace.UserRepo` (via
     `MyuserDetailsService`).
@@ -57,7 +68,8 @@ request/response types, error mapping, security and STOMP messaging.
   `ResponseStatusException` (400/401/403/404/409) thrown by a service.
 
 ## Side Effects
-- On startup: JPA connects to PostgreSQL with `ddl-auto=update`, and
+- On startup: Flyway migrates the schema, JPA connects to PostgreSQL with
+  `ddl-auto=validate` (see Database schema below), and
   `JwtService` loads its signing key from `jwtsecret`. If that is unset, it
   generates a temporary key and logs a warning.
 - No beans are registered in this root package beyond Boot auto-configuration.
@@ -66,3 +78,34 @@ request/response types, error mapping, security and STOMP messaging.
 - Run: `mvn test` (from the repository root). The unit tests under
   `src/test/java/.../Kanban/<package>/` need no database.
   `KanbanApplicationTests` starts the full context and needs PostgreSQL.
+
+## Database schema (Flyway)
+- Schema changes are SQL migrations in `src/main/resources/db/migration`.
+  Hibernate only validates (`spring.jpa.hibernate.ddl-auto=${ddlauto:validate}`),
+  so an entity change without a migration fails startup.
+- `V1__baseline.sql` is the schema Hibernate generated before Flyway existed.
+  With `baseline-on-migrate=true` and `baseline-version=1`, a non-empty
+  database without Flyway history is marked version 1 (V1 is not run); an empty
+  one runs V1.
+- To change the schema: add `V2__short_description.sql` (next number, two
+  underscores, never edit an applied file), write plain SQL, update the entity,
+  run `mvn test`. Use `ddlauto=update` only for throwaway experiments.
+- `V2__per_team_roles.sql` moves roles from the workspace to the team (see the
+  release note below). `db/reports/V2_access_diff_report.sql` is a read-only
+  report kept outside `db/migration` so Flyway never runs it.
+
+## Releasing per-team roles
+V2 is a one-way data migration: workspace OWNER/ADMIN become MANAGER (the first
+OWNER, else ADMIN, becomes `owner`; a workspace with members but no OWNER/ADMIN promotes its first MEMBER, else first VIEWER), team roles are mapped from the old
+workspace role (OWNER/ADMIN to TEAM_LEADER), people with no workspace access
+lose their team rows, leaderless teams get a leader, boards with no team, and members on no team, move to
+a "General" team (an existing "General" is never reused: the new one is "General (unassigned)"), and plain workspace MEMBERs/VIEWERs only keep the teams they
+are on. Steps:
+1. Back up the Render Postgres. Plan a short maintenance window: once `team_members.role` is NOT NULL the old
+   instance can no longer insert team rows, so the old and new backend must not overlap. On the prod copy run
+   `\d team_members`, `\d board` and `\d workspace_members` first to confirm the constraint names V2 expects.
+2. Run `src/main/resources/db/reports/V2_access_diff_report.sql` on a copy of
+   production and read who loses access to which boards.
+3. Deploy the backend (Flyway runs V2 on startup).
+4. Deploy the frontend.
+5. Rotate `jwtsecret` on Render so everyone signs in again.
