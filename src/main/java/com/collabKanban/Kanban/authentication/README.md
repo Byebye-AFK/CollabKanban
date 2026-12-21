@@ -20,7 +20,8 @@ Generate a key with `openssl rand -base64 32`.
   - `filterChain`:
     - `permitAll` on exactly `/user/add`, `/user/login`, `/oauth2/**`,
       `/login/oauth2/**`, `/ws/**` and `/error`, plus GET/HEAD
-      `/actuator/health` for uptime pingers (only `{"status":"UP"}` or 503
+      `/actuator/health` (also with a trailing slash, and the `/liveness` and
+      `/readiness` probes under it) for uptime pingers (only `{"status":"UP"}` or 503
       `DOWN`; no other actuator endpoint is exposed). Every other request,
       `/user/delete/{id}` included, must be authenticated.
     - `oauth2Login` with `OauthService` as its success handler.
