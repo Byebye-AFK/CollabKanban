@@ -1,5 +1,6 @@
 package com.collabKanban.Kanban.authentication;
 
+import org.springframework.http.HttpMethod;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -47,6 +48,9 @@ public class Security {
                    // Only signup and login are public under /user. /user/delete/{id} and
                    // anything added later must require a token.
                    .requestMatchers("/user/add","/user/login","/oauth2/**","/login/oauth2/**","/ws/**","/error").permitAll()
+                   // Uptime pingers; the response is only {"status":"UP"|"DOWN"}.
+                   .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                   .requestMatchers(HttpMethod.HEAD, "/actuator/health").permitAll()
                    .anyRequest().authenticated());
 
             security.sessionManagement(session-> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
