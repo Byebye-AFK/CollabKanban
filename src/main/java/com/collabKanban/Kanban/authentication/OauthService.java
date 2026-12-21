@@ -32,10 +32,12 @@ public class OauthService implements AuthenticationSuccessHandler {
         this.frontendUrl = stripTrailingSlash(frontendUrl);
     }
 
+
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException, ServletException {
         OAuth2User user = (OAuth2User) authentication.getPrincipal();
         String email = user.getAttribute("email");
+
         if (email == null || email.isBlank()) {
             log.warn("OAuth2 login without an email attribute; refusing to issue a token");
             response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "OAuth2 account has no email");

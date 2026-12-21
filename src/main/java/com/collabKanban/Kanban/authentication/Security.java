@@ -47,10 +47,9 @@ public class Security {
            security.authorizeHttpRequests(authorize-> authorize
                    // Only signup and login are public under /user. /user/delete/{id} and
                    // anything added later must require a token.
-                   .requestMatchers("/user/add","/user/login","/oauth2/**","/login/oauth2/**","/ws/**","/error").permitAll()
+                   .requestMatchers("/user/add","/user/login","/oauth2/**","/login/oauth2/**","/ws/**","/error","/actuator/health").permitAll()
                    // Uptime pingers; the response is only {"status":"UP"|"DOWN"}.
-                   .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
-                   .requestMatchers(HttpMethod.HEAD, "/actuator/health").permitAll()
+
                    .anyRequest().authenticated());
 
             security.sessionManagement(session-> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
