@@ -1,7 +1,6 @@
 package com.collabKanban.Kanban.UserSpace;
 
 import com.collabKanban.Kanban.DTO.UpdateProfileReq;
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -9,8 +8,6 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
-import java.time.Instant;
-import java.util.Map;
 
 /** The signed-in person's own profile; every route needs a token. */
 @RestController
@@ -45,18 +42,5 @@ public class ProfileController {
     @DeleteMapping("/avatar")
     public ResponseEntity<ProfileResponse> removeAvatar() {
         return ResponseEntity.ok(profileService.removeAvatar());
-    }
-
-    // The profile page shows these messages to the person, so they must be in the body. Spring Boot's default
-    // error JSON leaves them out (Boot 4 no longer reads server.error.include-message).
-    @ExceptionHandler(ResponseStatusException.class)
-    public ResponseEntity<Map<String, Object>> refused(ResponseStatusException ex, HttpServletRequest request) {
-        HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
-        return ResponseEntity.status(status).body(Map.of(
-                "timestamp", Instant.now().toString(),
-                "status", status.value(),
-                "error", status.getReasonPhrase(),
-                "message", String.valueOf(ex.getReason()),
-                "path", request.getRequestURI()));
     }
 }

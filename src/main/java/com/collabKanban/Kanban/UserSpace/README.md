@@ -78,8 +78,6 @@ controller under `/user` for signup, account deletion and email/password login
   OAuth do not apply these rules.
 - Image bytes are read only by `GET /avatars/{token}`. Deleting an account
   removes its picture (FK ON DELETE CASCADE).
-- `ProfileController` puts `message` in its own error bodies; Spring Boot's
-  default error JSON does not include it.
 
 ## Side Effects
 - `addUser`: BCrypt hashing, then inserts a `Users` row.

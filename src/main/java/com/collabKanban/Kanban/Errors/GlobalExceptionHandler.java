@@ -12,23 +12,37 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.Map;
 
 /**
- * Turns persistence failures that the client can recover from into proper
- * status codes. The body has the same shape as Spring's default error JSON
+ * Gives refusals their message, and turns persistence failures that the client
+ * can recover from into proper status codes. The body has the same shape as Spring's default error JSON
  * ({timestamp, status, error, message, path}), so the frontend's
  * parseApiError() reads it without changes.
  *
- * Deliberately no catch-all Exception handler: it would swallow the
- * ResponseStatusExceptions (403 / 404 / 409) that the services already throw.
+ * Deliberately no catch-all Exception handler: anything unexpected stays a 500
+ * from Spring's default error handling, which does not repeat the exception's
+ * message, since that could carry internal details.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    /**
+     * The 4xx answers services throw on purpose; their reason is written for the person, so it is sent.
+     * Spring's default error JSON would leave it out.
+     */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> handleRefusal(
+            ResponseStatusException ex, HttpServletRequest request) {
+        HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
+        boolean isSafe = status.is4xxClientError() && ex.getReason() != null;
+        return error(status, isSafe ? ex.getReason() : status.getReasonPhrase(), request);
+    }
 
     /**
      * Someone else committed a change to the same row first (@Version
@@ -39,7 +53,7 @@ public class GlobalExceptionHandler {
      * This is one of two sources of a 409 on a card move. The other is the
      * explicit version check in CardService, which throws
      * ResponseStatusException(CONFLICT) when the client's version is stale;
-     * that one never reaches this handler. The frontend answers either 409
+     * handleRefusal answers that one. The frontend answers either 409
      * by resyncing the board.
      */
     @ExceptionHandler(OptimisticLockingFailureException.class)
