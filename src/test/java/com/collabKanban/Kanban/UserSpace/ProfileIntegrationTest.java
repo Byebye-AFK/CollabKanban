@@ -58,7 +58,7 @@ class ProfileIntegrationTest {
     private HttpRequest.Builder request(String path, Users caller) {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
         if (caller != null) {
-            builder.header("Authorization", "Bearer " + jwtService.generateToken(caller.getEmail()));
+            builder.header("Authorization", "Bearer " + jwtService.generateToken(caller));
         }
         return builder;
     }
