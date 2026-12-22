@@ -59,7 +59,6 @@ export default function DashboardPage({
   onOpenBoard,
   onOpenTeam,
   onNavigate,
-  onSignOut,
   initialSection = null,
   onSectionShown,
   animateGreeting = false,
@@ -296,11 +295,9 @@ export default function DashboardPage({
   return (
     <AppShell
       active={nav}
-      user={user}
       workspaces={workspaces}
       onNavigate={navigate}
       onOpenBoard={onOpenBoard}
-      onSignOut={onSignOut}
     >
       <PageHeader
         crumbs={['Dashboard', SECTION_LABEL[nav] || 'Overview']}

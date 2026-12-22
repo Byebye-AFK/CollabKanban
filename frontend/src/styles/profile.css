@@ -1,0 +1,43 @@
+/* The profile menu in the page header, and the Edit profile dialog. */
+
+.profile { position: relative; display: flex; flex-shrink: 0; }
+.profile-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  transition: background var(--dur-1);
+}
+.profile-btn:hover,
+.profile-btn[aria-expanded='true'] { background: var(--bg-active); }
+
+.profile-menu {
+  top: calc(100% + 6px);
+  right: 0;
+  width: max-content;
+  min-width: 200px;
+  max-width: min(280px, calc(100vw - 32px));
+}
+.profile-who { display: flex; flex-direction: column; padding: 6px 8px; line-height: 1.35; }
+.profile-name,
+.profile-email { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.profile-name { font-size: var(--fs-13); font-weight: 500; color: var(--text-1); }
+.profile-email { font-size: var(--fs-12); color: var(--text-3); }
+.ui-menu > button.profile-theme { display: none; }
+
+.profile-picture { display: flex; align-items: center; gap: 16px; }
+.profile-preview {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-full);
+}
+.profile-picture-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.profile-readonly { background: var(--bg-subtle); color: var(--text-3); }
+
+/* The header has no room for the theme toggle here, so the menu has it. */
+@media (max-width: 760px) {
+  .app-header-right > .app-header-theme { display: none; }
+  .ui-menu > button.profile-theme { display: flex; }
+}

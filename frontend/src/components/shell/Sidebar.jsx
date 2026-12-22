@@ -1,5 +1,4 @@
 import React, { forwardRef, useId, useState } from 'react'
-import Avatar from '../Avatar'
 import { Icon, GLYPHS, ChevronDown, BoardIcon, PlusIcon } from './icons'
 import { colorFor } from './palette'
 import CreateBoardModal from '../board/CreateBoardModal'
@@ -142,12 +141,10 @@ const Sidebar = forwardRef(function Sidebar({
   id,
   active = 'dashboard',
   collapsed = false,
-  user,
   workspaces = [],
   activeBoardId = null,
   onNavigate,
   onOpenBoard,
-  onSignOut,
 }, ref) {
   const top = NAV.filter(item => item.group === null)
   const library = NAV.filter(item => item.group === 'Workspace')
@@ -193,16 +190,6 @@ const Sidebar = forwardRef(function Sidebar({
       <div className="app-sidebar-foot">
         <NavItem item={GUIDE} active={false} onClick={() => onNavigate?.(GUIDE.id)} />
         <NavItem item={SETTINGS} active={false} onClick={() => onNavigate?.(SETTINGS.id)} />
-        <div className="app-user">
-          <Avatar name={user?.name || 'Guest'} size={22} decorative />
-          <span className="app-user-text">
-            <span className="app-user-name">{user?.name || 'Guest'}</span>
-            <span className="app-user-mail">{user?.email || 'not signed in'}</span>
-          </span>
-          <button className="ui-iconbtn is-sm" onClick={onSignOut} aria-label="Sign out" title="Sign out">
-            <Icon paths={GLYPHS.signout} size={14} />
-          </button>
-        </div>
       </div>
     </nav>
   )

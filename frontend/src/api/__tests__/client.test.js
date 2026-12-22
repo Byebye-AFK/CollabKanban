@@ -141,3 +141,24 @@ describe('session ended on 401', () => {
     expect(second).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('form bodies', () => {
+  test('FormData goes as it is, with no Content-Type of our own', async () => {
+    localStorage.setItem('jwt_token', 'tok')
+    const form = new FormData()
+    form.append('file', new Blob(['x']), 'a.jpg')
+    await request('/user/me/avatar', { method: 'PUT', body: form })
+    const opts = fetchMock.mock.calls[0][1]
+    expect(opts.body).toBe(form)
+    expect(opts.headers).toEqual({ Authorization: 'Bearer tok' })
+  })
+
+  test('a 401 on an upload still ends the session', async () => {
+    localStorage.setItem('jwt_token', 'tok')
+    const handler = vi.fn()
+    setSessionEndedHandler(handler)
+    fetchMock.mockResolvedValueOnce(respond(401))
+    await expect(request('/x', { method: 'PUT', body: new FormData() })).rejects.toMatchObject({ status: 401 })
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+})

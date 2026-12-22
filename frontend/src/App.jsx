@@ -9,9 +9,11 @@ import LoginModal from './components/LoginModal'
 import ThemeToggle from './components/ui/ThemeToggle'
 import InvitationScreen from './components/invites/InvitationScreen'
 import WaitingScreen from './components/invites/WaitingScreen'
-import { getStoredUser, signOut as clearSession, consumeOauthCallback } from './api/authApi'
+import { getStoredUser, storeUser, signOut as clearSession, consumeOauthCallback } from './api/authApi'
+import { getProfile, withProfile } from './api/profileApi'
+import { ProfileContext } from './context/profileContext'
 import { rememberVisit, getCachedWorkspaces, clearCachedWorkspaces, getDashboard } from './api/dashboardApi'
-import { setSessionEndedHandler } from './api/client'
+import { setSessionEndedHandler, readToken } from './api/client'
 import { disconnectSocket } from './api/socket'
 import { readUrlIntent, boardPath, savePendingBoard, takePendingBoard, readPendingInvite, clearPendingInvite } from './api/urlIntent'
 
@@ -122,6 +124,17 @@ export default function App() {
   const startupBoardRef = useRef(null)
   // Lets a slow deep-link lookup be ignored once a newer navigation happened.
   const navSeqRef = useRef(0)
+  // The current sign-in, so a profile answer for an earlier one is dropped.
+  const sessionRef = useRef(null)
+
+  /**
+   * Marks the sign-in as over at once. Waiting for the next render would let
+   * an answer arriving in between write the user back.
+   */
+  const endSession = () => {
+    if (sessionRef.current) sessionRef.current.live = false
+    userRef.current = null
+  }
 
   /** Clears every open-board piece of state. */
   const resetBoardState = () => {
@@ -187,11 +200,67 @@ export default function App() {
     if (current && startupBoardRef.current) openBoardById(startupBoardRef.current)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Merges the server's profile into the signed-in user and stores it. */
+  const applyProfile = (profile) => {
+    const current = userRef.current
+    const next = withProfile(current, profile)
+    if (next === current) return
+    userRef.current = next
+    setUser(next)
+    storeUser(next)
+  }
+
+  /**
+   * localStorage is shared between tabs: signing in or out in another one
+   * changes the token requests are sent with. Both read null when storage is
+   * blocked, which counts as unchanged.
+   */
+  const isSameSignIn = session => session.live && readToken() === session.token
+
+  /** The server's name and picture. On failure the name already shown stays. */
+  const loadProfile = (session) => {
+    if (!session || session.loading || !isSameSignIn(session)) return
+    session.loading = true
+    getProfile()
+      // An edit saved while this was on its way is newer than its answer.
+      .then(profile => { if (isSameSignIn(session) && !session.edited) applyProfile(profile) })
+      // An older server answers 404.
+      .catch(() => {})
+      .finally(() => { session.loading = false })
+  }
+
+  // Loaded after sign-in and at startup.
+  const sessionKey = user ? user.email ?? '' : null
+  useEffect(() => {
+    if (sessionKey === null) return undefined
+    const session = { live: true, edited: false, loading: false, token: readToken() }
+    sessionRef.current = session
+    loadProfile(session)
+    return () => { session.live = false }
+  }, [sessionKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * Call when a save starts. `canSend` says whether a request would still go
+   * out as this user; hand `apply` each profile the server answers with.
+   */
+  const startProfileSave = () => {
+    const session = sessionRef.current
+    return {
+      canSend: () => Boolean(session) && readToken() === session.token,
+      apply: (profile) => {
+        if (!session || !isSameSignIn(session)) return
+        session.edited = true
+        applyProfile(profile)
+      },
+    }
+  }
+
   // A 401 from the API or an auth rejection on the socket both mean the token
   // is no good: drop the session and say why, rather than leave a dead UI.
   useEffect(() => {
     setSessionEndedHandler(() => {
       const hadSession = Boolean(userRef.current)
+      endSession()
       clearSession()
       disconnectSocket()
       navSeqRef.current++
@@ -295,6 +364,7 @@ export default function App() {
   }
 
   const signOut = () => {
+    endSession()
     clearPendingInvite()
     setInvite(null)
     clearSession()
@@ -333,6 +403,7 @@ export default function App() {
 
   /** Signs out but keeps the pending invite, so the next sign-in returns to it. */
   const useDifferentAccount = () => {
+    endSession()
     clearSession()
     disconnectSocket()
     clearCachedWorkspaces()
@@ -355,156 +426,157 @@ export default function App() {
     </div>
   )
 
-  // ── Invitation ──
-  if (user && invite) {
+  return (
+    <ProfileContext.Provider value={{ user, onSignOut: signOut, startProfileSave, reloadProfile: () => loadProfile(sessionRef.current) }}>
+      {renderScreen()}
+    </ProfileContext.Provider>
+  )
+
+  function renderScreen() {
+    // ── Invitation ──
+    if (user && invite) {
+      return (
+        <div style={css.app}>
+          <main style={{ ...css.main, overflow: 'auto' }}>
+            <ThemeToggle className="inv-theme" />
+            {invite.phase === 'opening' ? (
+              <div className="inv-screen">
+                <section className="inv-card" aria-busy="true" aria-label="Opening board">
+                  <h1>Opening board…</h1>
+                </section>
+              </div>
+            ) : invite.phase === 'waiting' ? (
+              <WaitingScreen
+                teamId={invite.teamId}
+                teamName={invite.teamName}
+                boardId={invite.boardId}
+                onJoined={openInvitedBoard}
+                onDashboard={leaveInvite}
+              />
+            ) : (
+              <InvitationScreen
+                token={invite.token}
+                user={user}
+                onOpenBoard={openInvitedBoard}
+                onWaiting={info => setInvite({ phase: 'waiting', ...info })}
+                onDashboard={leaveInvite}
+                onUseDifferentAccount={useDifferentAccount}
+              />
+            )}
+          </main>
+        </div>
+      )
+    }
+
+    // ── Board view ──
+    // BoardPage renders inside the same sidebar shell as every other page,
+    // so a board can be switched for another straight from the sidebar.
+    if (user && activeBoardId) {
+      return (
+        <div style={css.app}>
+          <main style={css.main}>
+            <BoardPage
+              boardId={activeBoardId}
+              boardName={activeBoardName}
+              workspace={activeWorkspace}
+              user={user}
+              onBack={backToDashboard}
+              backLabel={BACK_LABEL[view] ?? 'Back to dashboard'}
+              onOpenBoard={openBoard}
+              onNavigate={navigate}
+            />
+          </main>
+        </div>
+      )
+    }
+
+    // ── Boards library ──
+    if (user && view === 'boards') {
+      return (
+        <div style={css.app}>
+          <main style={css.main}>
+            <BoardsPage
+              onOpenBoard={(id, workspace, boardName) => openBoard(id, workspace, boardName)}
+              onNavigate={navigate}
+            />
+          </main>
+        </div>
+      )
+    }
+
+    // ── Starred boards ──
+    if (user && view === 'starred') {
+      return (
+        <div style={css.app}>
+          <main style={css.main}>
+            <StarredPage
+              onOpenBoard={(id, workspace, boardName) => openBoard(id, workspace, boardName)}
+              onNavigate={navigate}
+            />
+          </main>
+        </div>
+      )
+    }
+
+    // ── Teams library ──
+    if (user && view === 'teams') {
+      return (
+        <div style={css.app}>
+          <main style={css.main}>
+            <TeamsPage
+              user={user}
+              onNavigate={navigate}
+              onOpenBoard={openBoard}
+              initialTeamKey={pendingTeamKey}
+              onTeamShown={() => setPendingTeamKey(null)}
+            />
+          </main>
+        </div>
+      )
+    }
+
+    // ── Dashboard ──
+    if (user) {
+      return (
+        <div style={css.app}>
+          <main style={css.main}>
+            {noticeBanner}
+            <DashboardPage
+              user={user}
+              onOpenBoard={(id, workspace) => openBoard(id, workspace)}
+              onOpenTeam={team => {
+                setPendingTeamKey(`${team.workspaceId}-${team.id}`)
+                setView('teams')
+              }}
+              onNavigate={navigate}
+              initialSection={pendingSection}
+              onSectionShown={() => setPendingSection(null)}
+              animateGreeting={isWelcomePending}
+              onGreeted={() => setIsWelcomePending(false)}
+            />
+          </main>
+        </div>
+      )
+    }
+
+    // ── Signed out ──
+    const hasPendingInvite = readPendingInvite() !== null
     return (
       <div style={css.app}>
         <main style={{ ...css.main, overflow: 'auto' }}>
-          <ThemeToggle className="inv-theme" />
-          {invite.phase === 'opening' ? (
-            <div className="inv-screen">
-              <section className="inv-card" aria-busy="true" aria-label="Opening board">
-                <h1>Opening board…</h1>
-              </section>
-            </div>
-          ) : invite.phase === 'waiting' ? (
-            <WaitingScreen
-              teamId={invite.teamId}
-              teamName={invite.teamName}
-              boardId={invite.boardId}
-              onJoined={openInvitedBoard}
-              onDashboard={leaveInvite}
-            />
-          ) : (
-            <InvitationScreen
-              token={invite.token}
-              user={user}
-              onOpenBoard={openInvitedBoard}
-              onWaiting={info => setInvite({ phase: 'waiting', ...info })}
-              onDashboard={leaveInvite}
-              onUseDifferentAccount={useDifferentAccount}
-            />
-          )}
-        </main>
-      </div>
-    )
-  }
-
-  // ── Board view ──
-  // BoardPage renders inside the same sidebar shell as every other page,
-  // so a board can be switched for another straight from the sidebar.
-  if (user && activeBoardId) {
-    return (
-      <div style={css.app}>
-        <main style={css.main}>
-          <BoardPage
-            boardId={activeBoardId}
-            boardName={activeBoardName}
-            workspace={activeWorkspace}
-            user={user}
-            onBack={backToDashboard}
-            backLabel={BACK_LABEL[view] ?? 'Back to dashboard'}
-            onOpenBoard={openBoard}
-            onNavigate={navigate}
-            onSignOut={signOut}
-          />
-        </main>
-      </div>
-    )
-  }
-
-  // ── Boards library ──
-  if (user && view === 'boards') {
-    return (
-      <div style={css.app}>
-        <main style={css.main}>
-          <BoardsPage
-            user={user}
-            onOpenBoard={(id, workspace, boardName) => openBoard(id, workspace, boardName)}
-            onNavigate={navigate}
-            onSignOut={signOut}
-          />
-        </main>
-      </div>
-    )
-  }
-
-  // ── Starred boards ──
-  if (user && view === 'starred') {
-    return (
-      <div style={css.app}>
-        <main style={css.main}>
-          <StarredPage
-            user={user}
-            onOpenBoard={(id, workspace, boardName) => openBoard(id, workspace, boardName)}
-            onNavigate={navigate}
-            onSignOut={signOut}
-          />
-        </main>
-      </div>
-    )
-  }
-
-  // ── Teams library ──
-  if (user && view === 'teams') {
-    return (
-      <div style={css.app}>
-        <main style={css.main}>
-          <TeamsPage
-            user={user}
-            onNavigate={navigate}
-            onOpenBoard={openBoard}
-            onSignOut={signOut}
-            initialTeamKey={pendingTeamKey}
-            onTeamShown={() => setPendingTeamKey(null)}
-          />
-        </main>
-      </div>
-    )
-  }
-
-  // ── Dashboard ──
-  if (user) {
-    return (
-      <div style={css.app}>
-        <main style={css.main}>
           {noticeBanner}
-          <DashboardPage
-            user={user}
-            onOpenBoard={(id, workspace) => openBoard(id, workspace)}
-            onOpenTeam={team => {
-              setPendingTeamKey(`${team.workspaceId}-${team.id}`)
-              setView('teams')
-            }}
-            onNavigate={navigate}
-            onSignOut={signOut}
-            initialSection={pendingSection}
-            onSectionShown={() => setPendingSection(null)}
-            animateGreeting={isWelcomePending}
-            onGreeted={() => setIsWelcomePending(false)}
-          />
+          {/* Not a live region: the sign-in dialog announces the same words, once. */}
+          {hasPendingInvite && <div className="inv-banner">{INVITE_BANNER}</div>}
+          <LandingPage onOpenBoard={() => setLoginOpen(true)} onLogin={() => setLoginOpen(true)} />
         </main>
+        {loginOpen && (
+          <LoginModal
+            onClose={() => setLoginOpen(false)}
+            onLogin={handleLogin}
+            notice={hasPendingInvite ? INVITE_BANNER : null}
+          />
+        )}
       </div>
     )
   }
-
-  // ── Signed out ──
-  const hasPendingInvite = readPendingInvite() !== null
-  return (
-    <div style={css.app}>
-      <main style={{ ...css.main, overflow: 'auto' }}>
-        {noticeBanner}
-        {/* Not a live region: the sign-in dialog announces the same words, once. */}
-        {hasPendingInvite && <div className="inv-banner">{INVITE_BANNER}</div>}
-        <LandingPage onOpenBoard={() => setLoginOpen(true)} onLogin={() => setLoginOpen(true)} />
-      </main>
-      {loginOpen && (
-        <LoginModal
-          onClose={() => setLoginOpen(false)}
-          onLogin={handleLogin}
-          notice={hasPendingInvite ? INVITE_BANNER : null}
-        />
-      )}
-    </div>
-  )
 }

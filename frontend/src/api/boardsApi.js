@@ -85,6 +85,7 @@ export function flattenBoards(workspaces = [], recent = []) {
       workspaceId: workspace.workspaceId,
       workspaceName: workspace.name,
       members: workspace.members || [],
+      people: workspace.people,
       teamId: board.teamId,
       teamName: board.teamName,
       myRole: board.myRole ?? null,

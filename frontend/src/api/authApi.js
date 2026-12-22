@@ -34,6 +34,15 @@ export function getStoredUser() {
   }
 }
 
+/** Keeps what was learned about the signed-in user for the next visit. */
+export function storeUser(user) {
+  try {
+    localStorage.setItem('kanban_user', JSON.stringify(user))
+  } catch {
+    // Storage blocked: the details last this page only.
+  }
+}
+
 export function signOut() {
   try {
     localStorage.removeItem('jwt_token')

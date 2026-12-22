@@ -22,13 +22,13 @@ stay thin: data comes from `src/api/*` and `src/hooks/*`, and the arranging
 All pages are default exports.
 
 - `LandingPage({ onOpenBoard, onLogin })`: both callbacks are wired to the "Get started" and "Sign in" buttons. Local, non-exported helpers: `Brand`, `DrawIcon`, `PreviewCard`, `TravellingCard`, `BoardPreview`, plus the constants `HEADLINE`, `WORD_STAGGER_MS`, `FEATURES`, `PREVIEW` [LandingPage.jsx:LandingPage]
-- `DashboardPage({ user, onOpenBoard, onNavigate, onSignOut, initialSection = null, onSectionShown, animateGreeting = false, onGreeted })` [DashboardPage.jsx:DashboardPage]
+- `DashboardPage({ user, onOpenBoard, onNavigate, initialSection = null, onSectionShown, animateGreeting = false, onGreeted })` [DashboardPage.jsx:DashboardPage]
   - Module constants: `SECTION_LABEL` (`dashboard`/`graph`/`workspaces`), `OTHER_PAGES = ['boards', 'starred', 'teams']`, `SECTION_SCROLL_GAP = 12`, `COPIED_RESET_MS = 1600`, `TOAST_MS = 2200`. Local helper: `greeting(date)` [DashboardPage.jsx:SECTION_LABEL]
-- `BoardLibraryPage({ user, onOpenBoard, onNavigate, onSignOut, railId, title, toolbarTitle, flatLabel, searchPlaceholder, searchLabel, emptyMessage, selectBoards = boards => boards })`: `selectBoards(allBoards, starredIds)` chooses which boards to show [BoardLibraryPage.jsx:BoardLibraryPage]
+- `BoardLibraryPage({ onOpenBoard, onNavigate, railId, title, toolbarTitle, flatLabel, searchPlaceholder, searchLabel, emptyMessage, selectBoards = boards => boards })`: `selectBoards(allBoards, starredIds)` chooses which boards to show [BoardLibraryPage.jsx:BoardLibraryPage]
 - `BoardsPage(props)`: `BoardLibraryPage` with `railId="boards"` and the default `selectBoards` [BoardsPage.jsx:BoardsPage]
 - `StarredPage(props)`: `BoardLibraryPage` with `railId="starred"` and `selectBoards={filterStarred}` from `../api/starredApi` [StarredPage.jsx:StarredPage]
-- `TeamsPage({ user, onNavigate, onOpenBoard, onSignOut })`. Module constant `NOTICE_MS = 2600`, local helper `addedNotice(count, teamName)` [TeamsPage.jsx:TeamsPage]
-- `BoardPage({ boardId, boardName, workspace, user, onBack, backLabel, onOpenBoard, onNavigate, onSignOut })`. Local helper `countMatches(columns, query)` returns `null` for an empty query, otherwise `"N match(es)"` across card `title`/`description` [BoardPage.jsx:BoardPage, BoardPage.jsx:countMatches]
+- `TeamsPage({ user, onNavigate, onOpenBoard })`. Module constant `NOTICE_MS = 2600`, local helper `addedNotice(count, teamName)` [TeamsPage.jsx:TeamsPage]
+- `BoardPage({ boardId, boardName, workspace, user, onBack, backLabel, onOpenBoard, onNavigate })`. Local helper `countMatches(columns, query)` returns `null` for an empty query, otherwise `"N match(es)"` across card `title`/`description` [BoardPage.jsx:BoardPage, BoardPage.jsx:countMatches]
 - Callback contract used across pages: `onOpenBoard(boardId, workspace, name?)`. `BoardLibraryPage` passes all three [BoardLibraryPage.jsx:openBoard]. The dashboard workspace modal passes `(b.boardId, openWs)` [DashboardPage.jsx:DashboardPage]. `onNavigate(id)` receives a sidebar rail id.
 - Dependencies: [`src/api/`](../api/README.md), [`src/hooks/`](../hooks/README.md), [`src/components/`](../components/README.md). Tests live in `./__tests__/` (`BoardsPage.test.jsx`, `StarredPage.test.jsx`, `TeamsPage.test.jsx`).
 

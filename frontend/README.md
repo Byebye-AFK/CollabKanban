@@ -103,6 +103,8 @@ main.jsx ─► App (view switch, no router)
   arrives at `/oauth2/callback?token=` [api/authApi.js].
 - Uses a STOMP WebSocket at `ws://localhost:8080/ws`, which reconnects every
   5000 ms [api/socket.js].
+- `kanban_user` holds `{email, name}` plus `userId` and `avatarUrl` once the
+  server profile (`GET /user/me`) has loaded [App.jsx].
 - Browser localStorage keys: `jwt_token`, `kanban_user`, `kanban_recent`,
   `kanban_starred`, `kanban_hidden_columns` and `kanban_board_display`.
 - `loadtest/` scripts create real users, workspaces, boards, cards and teams

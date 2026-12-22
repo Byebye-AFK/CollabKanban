@@ -48,7 +48,7 @@ function addedNotice(count, teamName) {
   return `Added ${count} member${count === 1 ? '' : 's'} to ${teamName}`
 }
 
-export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut, initialTeamKey = null, onTeamShown }) {
+export default function TeamsPage({ user, onNavigate, onOpenBoard, initialTeamKey = null, onTeamShown }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -163,11 +163,9 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut, in
   return (
     <AppShell
       active="teams"
-      user={user}
       workspaces={data?.workspaces}
       onNavigate={navigate}
       onOpenBoard={onOpenBoard}
-      onSignOut={onSignOut}
     >
       <PageHeader
         crumbs={['Teams']}

@@ -1,5 +1,6 @@
 import React from 'react'
 import Avatar from '../Avatar'
+import { useLivePerson } from '../../context/profileContext'
 import ProgressRing from './ProgressRing'
 import { StarIcon, BoardIcon, TrashIcon } from '../shell/icons'
 import { colorFor } from '../shell/palette'
@@ -41,8 +42,11 @@ export default function BoardCard({ board, index = 0, onOpen, isStarred = false,
   const { name, workspaceName, members, progress, lastVisitedAt } = board
 
   const percent = progressPercent(progress)
-  const shown = members.slice(0, MAX_AVATARS)
-  const extra = members.length - shown.length
+  const live = useLivePerson()
+  // `people` carries ids and pictures; `members` is names only.
+  const people = board.people ?? members.map(member => ({ name: member }))
+  const shown = people.slice(0, MAX_AVATARS).map(live)
+  const extra = people.length - shown.length
 
   const hasRing = progress.known && progress.total > 0
   const canStar = typeof onToggleStar === 'function'
@@ -85,7 +89,7 @@ export default function BoardCard({ board, index = 0, onOpen, isStarred = false,
       {hasRing ? <ProgressRing percent={percent} delay={200 + index * STAGGER_MS} /> : <span className="lib-ring-gap" />}
 
       <span className="ui-avatars lib-members">
-        {shown.map(m => <Avatar key={m} name={m} size={20} />)}
+        {shown.map(m => <Avatar key={m.userId ?? m.name} name={m.name} src={m.avatarUrl} size={20} />)}
         {extra > 0 && <span className="ui-avatar is-more" style={{ '--size': '20px' }}>+{extra}</span>}
         {shown.length === 0 && <span className="lib-nomembers">No members</span>}
       </span>

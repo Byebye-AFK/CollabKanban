@@ -13,7 +13,8 @@ let sessionEndedHandler = null
 // (a different token) can still end later.
 let endedForToken = null
 
-function readToken() {
+/** The stored token; null when there is none or storage is blocked. */
+export function readToken() {
   try {
     return localStorage.getItem('jwt_token')
   } catch {
@@ -49,21 +50,23 @@ export function notifySessionEnded(token = readToken()) {
 
 /**
  * @param {string} path
- * @param {{ method?: string, body?: object|string }} [options]
- *   An object body is JSON-serialised; a string is assumed already serialised.
+ * @param {{ method?: string, body?: object|string|FormData }} [options]
+ *   An object body is JSON-serialised; a string is assumed already serialised;
+ *   FormData is sent as it is, so the browser sets the multipart Content-Type.
  * @returns {Promise<any>} parsed JSON, or null for 204
  */
 export async function request(path, { method = 'GET', body } = {}) {
   // The token this request was sent with, kept so a late 401 can be judged
   // against the session that is current when it arrives.
   const token = readToken()
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData
   const res = await fetch(`${API_BASE_URL}${path}`, {
     method,
     headers: {
-      'Content-Type': 'application/json',
+      ...(isForm ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    ...(body !== undefined ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}),
+    ...(body !== undefined ? { body: isForm || typeof body === 'string' ? body : JSON.stringify(body) } : {}),
   })
 
   // A 401 for an old token (the user has since signed in again) or for a

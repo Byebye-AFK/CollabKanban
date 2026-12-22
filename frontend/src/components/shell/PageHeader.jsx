@@ -1,10 +1,13 @@
 import React from 'react'
 import { Chevron } from './icons'
 import ThemeToggle from '../ui/ThemeToggle'
+import ProfileMenu from '../profile/ProfileMenu'
+import { useProfile } from '../../context/profileContext'
 
 /**
  * The thin bar across the top of the main panel: breadcrumb, and a
- * slot on the right for the page's own controls, then the theme toggle. Its left padding leaves
+ * slot on the right for the page's own controls, then the theme toggle and
+ * your profile menu. Its left padding leaves
  * room for the fixed CollabKanban logo that toggles the sidebar (see
  * SidebarLogo), so the breadcrumb is never covered.
  *
@@ -12,6 +15,8 @@ import ThemeToggle from '../ui/ThemeToggle'
  *   the trail, last item being the current page
  */
 export default function PageHeader({ crumbs = [], children }) {
+  // Signed in, small screens move the theme switch into the profile menu.
+  const hasUser = Boolean(useProfile()?.user)
   const items = crumbs.map(c => (typeof c === 'string' ? { label: c } : c))
 
   return (
@@ -40,7 +45,8 @@ export default function PageHeader({ crumbs = [], children }) {
 
       <div className="app-header-right">
         {children}
-        <ThemeToggle />
+        <ThemeToggle className={hasUser ? 'app-header-theme' : ''} />
+        <ProfileMenu />
       </div>
     </header>
   )
