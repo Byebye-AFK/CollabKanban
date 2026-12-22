@@ -16,6 +16,8 @@
 .inv-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .inv-banner { margin: 12px 16px 0; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-surface); font-size: 14px; }
 
+.inv-theme { position: fixed; top: 16px; right: 16px; z-index: 10; }
+
 /* Badges */
 .inv-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; border: none; }
 button.inv-badge { cursor: pointer; }

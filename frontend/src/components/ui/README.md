@@ -6,6 +6,7 @@ Shared, page-agnostic UI primitives: the app's single dialog, an animated search
 ## Interface
 - `Modal` (default export) `{ title, label = title, kicker, onClose, footer, children, as = 'div', onSubmit }`: the dialog every page uses. Rendered with `createPortal` into `document.body` [Modal.jsx:Modal]
 - `GooeyInput` (default export) `{ value, onChange, placeholder, label, type, anchor = 'end' | 'start', hotkey, inputRef, className }`: a controlled search input that opens from a round icon. `onChange` receives the string value, not the event [GooeyInput.jsx:GooeyInput]
+- `ThemeToggle` (default export) `{ className }`: the sun/moon button that switches the whole site between light and dark through `useTheme` [ThemeToggle.jsx:ThemeToggle]
 - `EncryptedText` (default export) `{ text, animate = true, revealDelayMs, flipDelayMs, charset, className, encryptedClassName, revealedClassName }` [EncryptedText.jsx:EncryptedText]
 - `scrambleFrame(text, revealedCount, charset?, random?)`: a pure function that returns `{ char, isRevealed }[]`. `random` can be injected for tests [EncryptedText.jsx:scrambleFrame]
 - `prefersReducedMotion()`: returns `true` when the `(prefers-reduced-motion: reduce)` media query matches, and `false` if `matchMedia` is missing or throws [EncryptedText.jsx:prefersReducedMotion]
