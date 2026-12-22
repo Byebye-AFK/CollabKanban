@@ -21,7 +21,7 @@ stay thin: data comes from `src/api/*` and `src/hooks/*`, and the arranging
 
 All pages are default exports.
 
-- `LandingPage({ onOpenBoard, onLogin })`: both callbacks are wired to the "Get started" and "Sign in" buttons. Local, non-exported helpers: `Brand`, `DrawIcon`, `PreviewCard`, `TravellingCard`, `BoardPreview`, plus the constants `HEADLINE`, `WORD_STAGGER_MS`, `FEATURES`, `PREVIEW` [LandingPage.jsx:LandingPage]
+- `LandingPage({ onOpenBoard, onLogin })`: both callbacks are wired to the "Get started" and "Sign in" buttons. Local, non-exported helpers: `Brand`, `PreviewCard`, `TravellingCard`, `BoardPreview`, plus the constants `HEADLINE`, `WORD_STAGGER_MS`, `FEATURES`, `PREVIEW` [LandingPage.jsx:LandingPage]
 - `DashboardPage({ user, onOpenBoard, onNavigate, initialSection = null, onSectionShown, animateGreeting = false, onGreeted })` [DashboardPage.jsx:DashboardPage]
   - Module constants: `SECTION_LABEL` (`dashboard`/`graph`/`workspaces`), `OTHER_PAGES = ['boards', 'starred', 'teams']`, `SECTION_SCROLL_GAP = 12`, `COPIED_RESET_MS = 1600`, `TOAST_MS = 2200`. Local helper: `greeting(date)` [DashboardPage.jsx:SECTION_LABEL]
 - `BoardLibraryPage({ onOpenBoard, onNavigate, railId, title, toolbarTitle, flatLabel, searchPlaceholder, searchLabel, emptyMessage, selectBoards = boards => boards })`: `selectBoards(allBoards, starredIds)` chooses which boards to show [BoardLibraryPage.jsx:BoardLibraryPage]

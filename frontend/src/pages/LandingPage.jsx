@@ -11,7 +11,7 @@ import './LandingPage.css'
  * Minimal and flat like the app itself, with motion doing the selling:
  * the headline rises in word by word, a small live board shows a card
  * travelling Todo → In Progress → Done while its status mark changes,
- * sections fade up as they scroll in, and feature icons draw themselves.
+ * and sections fade up as they scroll in.
  * Everything is CSS animation; JS only adds the pointer tilt, the
  * scroll reveals and the nav's scrolled state. With reduced motion on,
  * every piece rests in its final state.
@@ -29,17 +29,14 @@ const FEATURES = [
   {
     title: 'Boards that fit your flow',
     body: 'Create columns that mirror the way your team really works — then drag cards straight through them.',
-    paths: ['M4 4.5h16v15H4z', 'M9.5 4.5v15', 'M14.5 4.5v15'],
   },
   {
     title: 'Real-time by default',
     body: 'Every move broadcasts the moment it happens. No refresh, no stale board, no guesswork.',
-    paths: ['M13 3 5 13.5h6L10 21l8-10.5h-6z'],
   },
   {
     title: 'Built for collaboration',
     body: 'Assign owners, follow activity as it lands, and see exactly who is working on what at a glance.',
-    paths: ['M16 20v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V20', 'M9 10.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z', 'M22 20v-1.5a4 4 0 0 0-3-3.87', 'M16 3.6a4 4 0 0 1 0 7.75'],
   },
 ]
 
@@ -63,14 +60,6 @@ const Brand = () => (
     <span className="app-brand-mark" aria-hidden="true"><i /><i /><i /></span>
     CollabKanban
   </span>
-)
-
-/** A line icon whose strokes draw on when its section scrolls in. */
-const DrawIcon = ({ paths }) => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {paths.map(d => <path key={d} d={d} pathLength="1" className="lp-draw" />)}
-  </svg>
 )
 
 function PreviewCard({ card, status }) {
@@ -279,7 +268,6 @@ export default function LandingPage({ onOpenBoard, onLogin }) {
         <div className="lp-grid">
           {FEATURES.map((f, i) => (
             <article className="lp-feature lp-rise" key={f.title} style={{ '--in': `${i * 90}ms` }}>
-              <span className="lp-feat-icon"><DrawIcon paths={f.paths} /></span>
               <h3>{f.title}</h3>
               <p>{f.body}</p>
             </article>
