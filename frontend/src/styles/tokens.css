@@ -3,7 +3,7 @@
 
    Flat, quiet surfaces in the manner of Linear: an off-white ground,
    white cards with hairline borders, grey text in four steps and a
-   single violet accent. Depth comes from borders first and shadows
+   single blue accent. Depth comes from borders first and shadows
    barely at all, so everything that does lift (a dragged card, a
    menu) reads at once.
 
@@ -26,6 +26,8 @@
 
   --line:        #EAEAEC;
   --line-strong: #DCDCE0;
+  --btn-line:       #A1A1A6;   /* around buttons and tabs */
+  --btn-line-hover: #1C1C21;
 
   --bg-subtle-hover: #EFEFF1;
   --shimmer:     #EDEDEF;   /* the moving band in skeletons */
@@ -46,12 +48,13 @@
   --text-inverse: #FFFFFF;   /* on a --text-1 fill */
 
   /* ── Accent and states ── */
-  --accent:        #5E6AD2;
-  --accent-strong: #4C57C2;
-  --accent-soft:   #EEF0FC;
-  --accent-text:   #5E6AD2;                    /* accent as text or line, not fill */
-  --accent-halo:   rgba(94, 106, 210, 0.14);   /* around a focused field */
-  --accent-ring:   rgba(94, 106, 210, 0.45);
+  /* iOS blue, #007AFF, for icons and rings. Fills and text are a step deeper so they stay legible. */
+  --accent:        #0071E3;
+  --accent-strong: #0066CC;
+  --accent-soft:   #E8F2FF;
+  --accent-text:   #0066CC;                    /* accent as text or line, not fill */
+  --accent-halo:   rgba(0, 122, 255, 0.18);   /* around a focused field */
+  --accent-ring:   rgba(0, 122, 255, 0.5);
 
   --danger:      #E5484D;
   --danger-soft: #FDEDED;
@@ -62,7 +65,7 @@
   --status-backlog:  #A1A1AA;
   --status-todo:     #8E8E96;
   --status-started:  #F0B400;
-  --status-done:     #5E6AD2;
+  --status-done:     #007AFF;
   --status-canceled: #A1A1AA;
 
   /* ── Shape ── */
@@ -82,7 +85,7 @@
   --shadow-drag:
     0 2px 6px rgba(0, 0, 0, 0.06),
     0 12px 28px rgba(0, 0, 0, 0.12);
-  --shadow-primary: 0 1px 2px rgba(76, 87, 194, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --shadow-primary: 0 1px 2px rgba(0, 102, 204, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   --focus-ring: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--accent-ring);
 
   /* ── Type ── */
@@ -126,6 +129,8 @@
 
   --line:        #333336;
   --line-strong: #56565A;
+  --btn-line:       #56565A;
+  --btn-line-hover: #FFFFFF;
 
   --bg-subtle-hover: #232325;
   --shimmer:     #2C2C2E;

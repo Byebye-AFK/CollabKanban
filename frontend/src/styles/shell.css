@@ -295,7 +295,7 @@ button.app-crumb:hover { background: var(--bg-hover); color: var(--text-1); }
   gap: 6px;
   height: 28px;
   padding: 0 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--btn-line);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
   color: var(--text-2);
@@ -304,11 +304,11 @@ button.app-crumb:hover { background: var(--bg-hover); color: var(--text-1); }
   white-space: nowrap;
   transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
 }
-.app-tab:hover { border-color: var(--line-strong); color: var(--text-1); }
-.app-tab.is-on { background: var(--bg-active); border-color: var(--line-strong); color: var(--text-1); }
+.app-tab:hover { border-color: var(--btn-line-hover); color: var(--text-1); }
+.app-tab.is-on { background: var(--bg-active); border-color: var(--btn-line-hover); color: var(--text-1); }
 .app-tab svg { color: var(--text-3); }
 .app-tab.is-static { cursor: default; }
-.app-tab.is-static:hover { border-color: var(--line); }
+.app-tab.is-static:hover { border-color: var(--btn-line); }
 
 .app-meta {
   font-size: var(--fs-12);

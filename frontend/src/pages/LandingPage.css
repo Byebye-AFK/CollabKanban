@@ -380,6 +380,7 @@
 }
 
 @media (max-width: 760px) {
+  .lp-nav { padding: 0 16px; }
   .lp-hero { padding-top: 48px; }
   .lp-preview-tabs { display: none; }
   .lp-grid { grid-template-columns: 1fr; }

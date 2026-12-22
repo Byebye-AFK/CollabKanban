@@ -222,7 +222,7 @@ export default function LandingPage({ onOpenBoard, onLogin }) {
         <Brand />
         <div className="lp-nav-right">
           <ThemeToggle />
-          <button className="ui-btn is-ghost" onClick={onLogin}>Sign in</button>
+          <button className="ui-btn" onClick={onLogin}>Sign in</button>
           <button className="ui-btn is-primary" onClick={onOpenBoard}>Get started</button>
         </div>
       </nav>

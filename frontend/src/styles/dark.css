@@ -16,10 +16,6 @@
 
 /* ── White outlines ─────────────────────────────────────────── */
 [data-theme='dark'] :is(
-  .ui-btn:not(.is-primary, .is-ghost, .is-danger):hover:not(:disabled),
-  .lm-google:hover,
-  .app-tab:not(.is-static):hover,
-  .app-tab.is-on,
   .brd-card:not(.is-dragging):hover,
   .brd-hidden-row:not(.is-over):hover
 ) { border-color: var(--text-1); }
