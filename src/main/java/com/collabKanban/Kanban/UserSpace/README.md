@@ -40,15 +40,20 @@ controller under `/user` for signup, account deletion and email/password login
   - `userId`: `@Id`, IDENTITY.
   - `name`: `nullable=false`.
   - `email`: `unique=true, nullable=false`.
-  - `password`: BCrypt hash.
   - `avatarToken`: unique, nullable UUID naming the current picture;
     `avatarPath()` turns it into `/avatars/{token}`.
+  - `password`: BCrypt hash, or null (Google sign-in only).
+  - `emailVerified`: true once a Google sign-in proved who owns the email.
+    Password signup leaves it false.
+  - `tokenVersion`: tokens issued for another version are rejected (see
+    [`../authentication/README.md`](../authentication/README.md)).
   - `memberships`: `@OneToMany(mappedBy="user", cascade=ALL)`, a
     `List<WorkspaceMembers>`.
   - `teams`: `@OneToMany(mappedBy="members", cascade=ALL)`, a
     `List<TeamMembers>`.
 - `UserRepo extends JpaRepository<Users, Long>`: `findByuserId(Long)`,
-  `findByname(String)`, `findByemail(String)`.
+  `findByname(String)`, `findByemail(String)`, `lockByEmail(String)`
+  (`PESSIMISTIC_WRITE`), `findTokenVersion(Long)`.
 
 ## Invariants
 - Passwords are hashed with `BCryptPasswordEncoder` at strength 12 before they
@@ -64,8 +69,9 @@ controller under `/user` for signup, account deletion and email/password login
 - `verifyUser` authenticates through `AuthenticationManager`; any
   `AuthenticationException` (bad password, unknown email) becomes a 401. There
   is no sentinel return value.
+  The token carries the version of the row the password was checked against.
 - `getuser` answers 401 for a missing header, a header without `Bearer `, an
-  unparsable token or an unknown email.
+  unparsable or no longer valid token, or an unknown email.
 
 - A profile name is NFC, trimmed, 1 to 50 code points, without control, bidi
   or invisible format characters (ZWJ/ZWNJ inside a name are kept). Signup and

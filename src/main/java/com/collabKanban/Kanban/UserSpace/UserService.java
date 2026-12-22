@@ -11,6 +11,7 @@ import com.collabKanban.Kanban.Team.TeamMemberRepo;
 import com.collabKanban.Kanban.Team.TeamRepo;
 import com.collabKanban.Kanban.WorkSpace.WorkspaceAccess;
 import com.collabKanban.Kanban.WorkSpace.WorkspaceRepo;
+import com.collabKanban.Kanban.authentication.DetailsOfUser;
 import com.collabKanban.Kanban.authentication.JwtService;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -162,14 +163,18 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Please sign in again");
         }
 
-        String email;
+        String token = header.substring(BEARER_PREFIX.length());
+        Users user;
         try {
-            email = jwtService.extractUserName(header.substring(BEARER_PREFIX.length()));
+            String email = jwtService.extractUserName(token);
+            user = email == null ? null : userRepo.findByemail(email);
+            if (user != null && !jwtService.validateToken(token, new DetailsOfUser(user))) {
+                user = null;
+            }
         } catch (JwtException | IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Please sign in again");
         }
 
-        Users user = email == null ? null : userRepo.findByemail(email);
         if (user == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Please sign in again");
         }
@@ -190,10 +195,12 @@ public class UserService {
         } catch (AuthenticationException e) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Wrong email or password");
         }
-        if (auth == null || !auth.isAuthenticated()) {
+        if (auth == null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof DetailsOfUser details)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Wrong email or password");
         }
-        return jwtService.generateToken(email);
+        // The row the password was checked against, not a fresh read: if the account is claimed by a Google
+        // sign-in in between, this token must carry the old version and be useless.
+        return jwtService.generateToken(details.getUser());
     }
 
     private static String requireText(String value, String field) {

@@ -64,3 +64,7 @@ receiving updates while their socket is still open. Decisions are cached per (se
 team, board, workspace or account is deleted) evicts the affected user's entries at once. Tests:
 `BoardFrameGuardTest`.
 
+It also drops every frame to a session that connected before the account's `token_version` changed (a Google
+sign-in claimed the account, see [`../authentication/README.md`](../authentication/README.md)). Claiming publishes
+`AccessChangedEvent`, so this applies from the next frame; on another server instance, within the 15 second cache.
+The connection itself stays open but receives no board updates, and a new `SUBSCRIBE` on it is refused.

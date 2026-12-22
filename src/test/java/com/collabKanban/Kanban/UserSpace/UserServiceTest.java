@@ -8,6 +8,7 @@ import com.collabKanban.Kanban.Team.TeamMemberRepo;
 import com.collabKanban.Kanban.Team.TeamRepo;
 import com.collabKanban.Kanban.WorkSpace.WorkspaceAccess;
 import com.collabKanban.Kanban.WorkSpace.WorkspaceRepo;
+import com.collabKanban.Kanban.authentication.DetailsOfUser;
 import com.collabKanban.Kanban.authentication.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -191,9 +192,10 @@ class UserServiceTest {
 
     @Test
     void returnsATokenForCorrectCredentials() {
-        Authentication ok = UsernamePasswordAuthenticationToken.authenticated("me@example.com", null, List.of());
+        Users me = user(1L, "me@example.com");
+        Authentication ok = UsernamePasswordAuthenticationToken.authenticated(new DetailsOfUser(me), null, List.of());
         when(manager.authenticate(any())).thenReturn(ok);
-        when(jwtService.generateToken("me@example.com")).thenReturn("jwt");
+        when(jwtService.generateToken(me)).thenReturn("jwt");
 
         assertThat(service.verifyUser(login("me@example.com", "secret"))).isEqualTo("jwt");
     }
@@ -256,6 +258,22 @@ class UserServiceTest {
     }
 
     // ── getuser ─────────────────────────────────────────────────────
+
+    @Test
+    void getuserRejectsATokenThatIsNoLongerValidForTheAccount() {
+        Users me = user(1L, "me@example.com");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer old");
+        when(jwtService.extractUserName("old")).thenReturn("me@example.com");
+        when(userRepo.findByemail("me@example.com")).thenReturn(me);
+        when(jwtService.validateToken(any(), any())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.getuser(request))
+                .satisfies(t -> assertThat(statusOf(t)).isEqualTo(HttpStatus.UNAUTHORIZED));
+
+        when(jwtService.validateToken(any(), any())).thenReturn(true);
+        assertThat(service.getuser(request)).isSameAs(me);
+    }
 
     @Test
     void getuserWithoutAHeaderIs401() {

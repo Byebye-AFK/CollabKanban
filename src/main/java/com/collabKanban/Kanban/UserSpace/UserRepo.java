@@ -17,4 +17,13 @@ public interface UserRepo extends JpaRepository<Users, Long> {
         @Lock(LockModeType.PESSIMISTIC_WRITE)
         @Query("SELECT u FROM Users u WHERE u.userId = :id")
         Optional<Users> lockById(@Param("id") Long id);
+
+        /** The row stays locked until the transaction ends, so two Google sign-ins cannot both claim it. */
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
+        @Query("SELECT u FROM Users u WHERE u.email = :email")
+        Optional<Users> lockByEmail(@Param("email") String email);
+
+        /** Null when the account is gone. */
+        @Query("SELECT u.tokenVersion FROM Users u WHERE u.userId = :userId")
+        Integer findTokenVersion(@Param("userId") Long userId);
 }

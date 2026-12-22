@@ -95,6 +95,9 @@ request/response types, error mapping, security and STOMP messaging.
   release note below). `db/reports/V2_access_diff_report.sql` is a read-only
   report kept outside `db/migration` so Flyway never runs it.
 
+- `V4__verified_email.sql` adds `users.email_verified` (true for existing accounts without a password, which only
+  Google sign-in creates) and `users.token_version` (0 for existing accounts).
+
 ## Releasing per-team roles
 V2 is a one-way data migration: workspace OWNER/ADMIN become MANAGER (the first
 OWNER, else ADMIN, becomes `owner`; a workspace with members but no OWNER/ADMIN promotes its first MEMBER, else first VIEWER), team roles are mapped from the old

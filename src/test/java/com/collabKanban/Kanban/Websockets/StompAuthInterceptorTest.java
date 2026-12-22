@@ -61,6 +61,7 @@ class StompAuthInterceptorTest {
         user.setName("Me");
         user.setEmail("me@example.com");
         details = new DetailsOfUser(user);
+        when(userDetailsService.isStillCurrent(user)).thenReturn(true);
     }
 
     /** Mutable headers, as on the real inbound channel, so setUser() sticks. */
@@ -148,6 +149,17 @@ class StompAuthInterceptorTest {
         Message<byte[]> msg = subscribe("/topic/board/5");
 
         assertThat(interceptor.preSend(msg, channel)).isSameAs(msg);
+    }
+
+    @Test
+    void subscribeOnASocketFromBeforeTheAccountWasClaimedIsRejected() {
+        Board board = boardIn(new Workspace());
+        when(boardRepo.findById(5L)).thenReturn(Optional.of(board));
+        when(teamMemberRepo.findRole(user, board.getTeam())).thenReturn(TeamRole.VIEWER);
+        when(userDetailsService.isStillCurrent(user)).thenReturn(false);
+
+        assertThatThrownBy(() -> interceptor.preSend(subscribe("/topic/board/5"), channel))
+                .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
