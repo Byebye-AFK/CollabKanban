@@ -11,6 +11,7 @@
 
 import { boardProgress } from './boardsApi'
 import { request } from './client'
+import { avatarUrl } from './profileApi'
 
 /**
  * DELETE /workspace/{workspaceId}
@@ -111,6 +112,7 @@ function toPerson(member) {
     userId: member?.userId ?? null,
     name: memberName(member),
     email: member?.userEmail ?? null,
+    ...(member?.avatarPath ? { avatarUrl: avatarUrl(member.avatarPath) } : {}),
     // Team members also carry their role and when they were added.
     ...(member?.role ? { role: member.role } : {}),
     ...(member?.addedAt ? { addedAt: member.addedAt } : {}),

@@ -1,6 +1,8 @@
 import React, { useRef, useState } from 'react'
 import Avatar from './Avatar'
 import { StatusIcon, TrashIcon, UnassignedIcon } from './shell/icons'
+import { avatarUrl } from '../api/profileApi'
+import { useLivePerson } from '../context/profileContext'
 
 /** How long the delete button waits for its confirming second click. */
 const CONFIRM_MS = 2400
@@ -60,6 +62,12 @@ export default function TaskCard({
   const [dragging, setDragging] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const confirmTimer = useRef(null)
+  const live = useLivePerson()
+  const assignee = live({
+    userId: card.assignedTo,
+    name: card.assignedToName,
+    avatarUrl: avatarUrl(card.assignedToAvatarPath),
+  })
 
   const handleDragStart = (e) => {
     if (readOnly) { e.preventDefault(); return }
@@ -117,8 +125,8 @@ export default function TaskCard({
         >
           <TrashIcon size={13} />
         </button>}
-        {card.assignedToName
-          ? <Avatar name={card.assignedToName} size={18} />
+        {assignee.name
+          ? <Avatar name={assignee.name} src={assignee.avatarUrl} size={18} />
           : (
             <span className="brd-card-unassigned" role="img" aria-label="Unassigned">
               <UnassignedIcon size={16} />

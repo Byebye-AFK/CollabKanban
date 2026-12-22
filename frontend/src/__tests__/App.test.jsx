@@ -7,6 +7,15 @@ const getDashboard = vi.fn()
 const getCachedWorkspaces = vi.fn()
 const clearCachedWorkspaces = vi.fn()
 const disconnectSocket = vi.fn()
+const getProfile = vi.fn()
+const updateName = vi.fn()
+const dashboardUsers = []
+
+vi.mock('../api/profileApi', async (importOriginal) => ({
+  ...(await importOriginal()),
+  getProfile: (...a) => getProfile(...a),
+  updateName: (...a) => updateName(...a),
+}))
 
 vi.mock('../api/dashboardApi', () => ({
   getDashboard: (...a) => getDashboard(...a),
@@ -35,13 +44,19 @@ vi.mock('../pages/BoardPage', () => ({
   ),
 }))
 vi.mock('../pages/DashboardPage', () => ({
-  default: ({ onOpenBoard, onSignOut }) => (
-    <div>
-      <p>Dashboard page</p>
-      <button onClick={() => onOpenBoard(5, WS)}>Open five</button>
-      <button onClick={onSignOut}>Sign out</button>
-    </div>
-  ),
+  default: function DashboardStub({ user, onOpenBoard }) {
+    dashboardUsers.push(user)
+    const profile = useProfile()
+    return (
+      <div>
+        <p>Dashboard page</p>
+        <p>Signed in: {user.name}</p>
+        <button onClick={() => onOpenBoard(5, WS)}>Open five</button>
+        <button onClick={profile.onSignOut}>Sign out</button>
+        <ProfileMenu />
+      </div>
+    )
+  },
 }))
 vi.mock('../pages/LandingPage', () => ({
   default: ({ onLogin }) => <button onClick={onLogin}>Landing sign in</button>,
@@ -54,7 +69,10 @@ vi.mock('../pages/StarredPage', () => ({ default: () => null }))
 vi.mock('../pages/TeamsPage', () => ({ default: () => null }))
 
 import App from '../App'
-import { request } from '../api/client'
+import { request, notifySessionEnded } from '../api/client'
+import { useProfile } from '../context/profileContext'
+import ProfileMenu from '../components/profile/ProfileMenu'
+import { API_BASE_URL } from '../api/config'
 
 const WS = { workspaceId: 1, name: 'Product Core', boards: [{ boardId: 5, name: 'Sprint' }] }
 const INVITE = 'abcDEF1234567890_-xyz'
@@ -75,6 +93,9 @@ beforeEach(() => {
   getCachedWorkspaces.mockReset().mockReturnValue([])
   disconnectSocket.mockReset()
   clearCachedWorkspaces.mockReset()
+  getProfile.mockReset().mockRejectedValue(Object.assign(new Error('Not found'), { status: 404 }))
+  updateName.mockReset()
+  dashboardUsers.length = 0
   sessionStorage.clear()
   vi.unstubAllGlobals()
 })
@@ -425,5 +446,179 @@ describe('invite flow', () => {
     expect(screen.queryByText(/Board 5/)).not.toBeInTheDocument()
     expect(screen.getByText('Landing sign in')).toBeInTheDocument()
     expect(window.location.pathname).toBe('/')
+  })
+})
+
+describe('server profile', () => {
+  const PROFILE = { userId: 3, name: 'Ann Lee', email: 'A@X.IO', avatarPath: '/avatars/abc' }
+  const stored = () => JSON.parse(localStorage.getItem('kanban_user'))
+  const signInKnown = () => {
+    signIn()
+    localStorage.setItem('kanban_user', JSON.stringify({ name: 'Ann', email: 'a@x.io', userId: 3, avatarUrl: null }))
+  }
+  const openEditor = async (user, name) => {
+    await user.click(screen.getByRole('button', { name: 'Your profile' }))
+    await user.click(screen.getByRole('button', { name: 'Edit profile' }))
+    await user.clear(screen.getByLabelText('Name'))
+    await user.type(screen.getByLabelText('Name'), name)
+  }
+  const deferred = () => {
+    let resolve
+    const promise = new Promise(r => { resolve = r })
+    return { promise, resolve }
+  }
+
+  test('is merged into the user and stored at startup, keeping the email', async () => {
+    signIn()
+    getProfile.mockResolvedValue(PROFILE)
+    render(<App />)
+    expect(await screen.findByText('Signed in: Ann Lee')).toBeInTheDocument()
+    expect(stored()).toEqual({
+      name: 'Ann Lee', email: 'a@x.io', userId: 3, avatarUrl: `${API_BASE_URL}/avatars/abc`,
+    })
+  })
+
+  test('is loaded after signing in', async () => {
+    getProfile.mockResolvedValue(PROFILE)
+    const user = userEvent.setup()
+    render(<App />)
+    expect(getProfile).not.toHaveBeenCalled()
+    await user.click(screen.getByText('Landing sign in'))
+    await user.click(screen.getByText('Submit login'))
+    expect(await screen.findByText('Signed in: Ann Lee')).toBeInTheDocument()
+  })
+
+  test('the user object stays the same when the profile changes nothing', async () => {
+    localStorage.setItem('jwt_token', 'tok')
+    localStorage.setItem('kanban_user', JSON.stringify({ name: 'Ann Lee', email: 'a@x.io', userId: 3, avatarUrl: null }))
+    getProfile.mockResolvedValue({ ...PROFILE, avatarPath: null })
+    render(<App />)
+    await act(async () => {})
+    expect(new Set(dashboardUsers).size).toBe(1)
+  })
+
+  test('a 404 from an older server keeps the current name and says nothing', async () => {
+    signIn()
+    render(<App />)
+    await act(async () => {})
+    expect(screen.getByText('Signed in: Ann')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(stored()).toEqual({ name: 'Ann', email: 'a@x.io' })
+  })
+
+  test('an answer that arrives after sign-out is ignored', async () => {
+    signIn()
+    const slow = deferred()
+    getProfile.mockReturnValue(slow.promise)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByText('Sign out'))
+    await act(async () => slow.resolve(PROFILE))
+    expect(screen.getByText('Landing sign in')).toBeInTheDocument()
+    expect(localStorage.getItem('kanban_user')).toBeNull()
+  })
+
+  test('an answer for the previous user is ignored', async () => {
+    signIn()
+    const slow = deferred()
+    getProfile.mockReturnValueOnce(slow.promise)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByText('Sign out'))
+    await user.click(screen.getByText('Landing sign in'))
+    await user.click(screen.getByText('Submit login'))
+    await act(async () => slow.resolve({ ...PROFILE, name: 'Someone Else' }))
+    expect(screen.getByText('Signed in: Ann')).toBeInTheDocument()
+    expect(screen.queryByText(/Someone Else/)).not.toBeInTheDocument()
+  })
+
+  test('a saved name shows at once and is not undone by a late first load', async () => {
+    signInKnown()
+    const slow = deferred()
+    getProfile.mockReturnValue(slow.promise)
+    updateName.mockResolvedValue({ ...PROFILE, name: 'Annie' })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Your profile' }))
+    await user.click(screen.getByRole('button', { name: 'Edit profile' }))
+    await user.clear(screen.getByLabelText('Name'))
+    await user.type(screen.getByLabelText('Name'), 'Annie')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Signed in: Annie')).toBeInTheDocument()
+    await act(async () => slow.resolve(PROFILE))
+    expect(screen.getByText('Signed in: Annie')).toBeInTheDocument()
+    expect(stored().name).toBe('Annie')
+  })
+
+  test('a save is not sent once another tab has signed in as someone else', async () => {
+    signInKnown()
+    const user = userEvent.setup()
+    render(<App />)
+    await openEditor(user, 'Annie')
+    localStorage.setItem('jwt_token', 'bobs-token')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Your sign-in changed in another tab. Reload to continue.')
+    expect(updateName).not.toHaveBeenCalled()
+  })
+
+  test('a save answer is dropped when the token changed while it was on its way', async () => {
+    signInKnown()
+    const slow = deferred()
+    updateName.mockReturnValue(slow.promise)
+    const user = userEvent.setup()
+    render(<App />)
+    await openEditor(user, 'Annie')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    localStorage.setItem('jwt_token', 'bobs-token')
+    await act(async () => slow.resolve({ ...PROFILE, name: 'Annie' }))
+    expect(screen.getByText('Signed in: Ann')).toBeInTheDocument()
+    expect(stored().name).toBe('Ann')
+  })
+
+  test('signing out in another tab during the first load does not write the user back', async () => {
+    signIn()
+    const slow = deferred()
+    getProfile.mockReturnValue(slow.promise)
+    render(<App />)
+    localStorage.clear()
+    await act(async () => slow.resolve(PROFILE))
+    expect(localStorage.getItem('kanban_user')).toBeNull()
+  })
+
+  test('with storage blocked for the token the profile still loads', async () => {
+    localStorage.setItem('kanban_user', JSON.stringify({ name: 'Ann', email: 'a@x.io' }))
+    getProfile.mockResolvedValue(PROFILE)
+    render(<App />)
+    expect(await screen.findByText('Signed in: Ann Lee')).toBeInTheDocument()
+  })
+
+  // No token, so only the session flag can stop the late answer.
+  test.each([
+    ['a session ending', async () => notifySessionEnded()],
+    ['signing out', async () => screen.getByText('Sign out').click()],
+  ])('an answer in the same tick as %s cannot revive the user', async (_, end) => {
+    localStorage.setItem('kanban_user', JSON.stringify({ name: 'Ann', email: 'a@x.io' }))
+    const slow = deferred()
+    getProfile.mockReturnValue(slow.promise)
+    render(<App />)
+    await act(async () => {
+      end()
+      slow.resolve(PROFILE)
+      await slow.promise
+    })
+    expect(screen.getByText('Landing sign in')).toBeInTheDocument()
+    expect(localStorage.getItem('kanban_user')).toBeNull()
+  })
+
+  test('opening the menu retries a failed load, and then offers Edit profile', async () => {
+    signIn()
+    getProfile.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(PROFILE)
+    const user = userEvent.setup()
+    render(<App />)
+    await act(async () => {})
+    expect(getProfile).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByRole('button', { name: 'Your profile' }))
+    expect(await screen.findByRole('button', { name: 'Edit profile' })).toBeInTheDocument()
+    expect(getProfile).toHaveBeenCalledTimes(2)
   })
 })

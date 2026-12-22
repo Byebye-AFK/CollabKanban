@@ -53,7 +53,6 @@ export default function BoardPage({
   backLabel,
   onOpenBoard,
   onNavigate,
-  onSignOut,
 }) {
   const {
     board,
@@ -226,12 +225,10 @@ export default function BoardPage({
   return (
     <AppShell
       active="boards"
-      user={user}
       workspaces={getCachedWorkspaces()}
       activeBoardId={boardId}
       onNavigate={navigate}
       onOpenBoard={onOpenBoard}
-      onSignOut={onSignOut}
     >
       <PageHeader crumbs={crumbs}>
         {/* Only shown when live updates are off. A board that has quietly

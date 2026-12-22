@@ -13,7 +13,8 @@ function cspPlugin(env) {
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    "img-src 'self' data: https:",
+    // The API serves profile pictures, over plain http in local builds.
+    `img-src 'self' data: https: ${api}`,
     `connect-src 'self' ${api} ${new URL(ws).origin}`,
     "object-src 'none'",
     "base-uri 'self'",

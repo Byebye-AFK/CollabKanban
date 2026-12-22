@@ -112,3 +112,10 @@ describe('BoardMembers', () => {
     expect(onAddPeople).toHaveBeenCalledTimes(1)
   })
 })
+
+test('has a separate count for small screens, where only two avatars show', () => {
+  const members = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay'].map((name, userId) => ({ userId, name }))
+  const { container } = render(<BoardMembers teamName="Design" members={members} />)
+  expect(container.querySelector('.brd-more-narrow')).toHaveTextContent('+4')
+  expect(container.querySelector('.brd-more-wide')).toHaveTextContent('+2')
+})

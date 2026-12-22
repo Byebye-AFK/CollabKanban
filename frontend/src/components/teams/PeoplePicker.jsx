@@ -1,5 +1,6 @@
 import React from 'react'
 import Avatar from '../Avatar'
+import { useLivePerson } from '../../context/profileContext'
 import './teams.css'
 
 /**
@@ -7,9 +8,10 @@ import './teams.css'
  * a team. Selection lives with the caller, as a Set of user ids.
  */
 export default function PeoplePicker({ people, selected, onToggle, children }) {
+  const live = useLivePerson()
   return (
     <ul className="tms-people">
-      {people.map(person => (
+      {people.map(live).map(person => (
         <li key={person.userId}>
           <label className={`tms-person${selected.has(person.userId) ? ' is-on' : ''}`}>
             <input
@@ -17,7 +19,7 @@ export default function PeoplePicker({ people, selected, onToggle, children }) {
               checked={selected.has(person.userId)}
               onChange={() => onToggle(person.userId)}
             />
-            <Avatar name={person.name} size={24} decorative />
+            <Avatar name={person.name} src={person.avatarUrl} size={24} decorative />
             <span className="tms-person-text">
               <span className="tms-person-name">{person.name}</span>
               {person.email && <span className="tms-person-email">{person.email}</span>}

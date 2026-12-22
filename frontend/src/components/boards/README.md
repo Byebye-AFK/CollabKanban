@@ -13,7 +13,7 @@ The Boards library row and the progress ring it shows. `BoardCard` renders one a
 - The star button appears only when `onToggleStar` is a function. Its click and key events stop propagation so they do not also open the board [BoardCard.jsx:canStar]
 - The delete button appears only when `onDelete` is a function. It confirms with `window.confirm`, then calls `onDelete(board)`. Its click and key events do not open the board [BoardCard.jsx:canDelete]
 - The row opens on click, Enter, or Space and calls `onOpen(board)` [BoardCard.jsx:open]
-- At most `MAX_AVATARS = 3` member avatars show, then a `+N` counter [BoardCard.jsx:MAX_AVATARS]
+- At most `MAX_AVATARS = 3` member avatars show (from `board.people`, else the names in `board.members`), then a `+N` counter [BoardCard.jsx:MAX_AVATARS]
 - `ProgressRing` clamps the drawn arc to 0-100. The arc is drawn at its final length and only animates in through CSS variables, so the value is correct even if the animation never plays [ProgressRing.jsx:ProgressRing]
 
 ## Side Effects

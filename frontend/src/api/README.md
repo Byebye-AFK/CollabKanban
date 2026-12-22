@@ -41,7 +41,20 @@ or STOMP themselves for these concerns.
   the user. Otherwise it returns `null`. [authApi.js:consumeOauthCallback]
 - `getStoredUser()` returns the parsed `kanban_user`, or `null`.
   [authApi.js:getStoredUser]
+- `storeUser(user)` rewrites `kanban_user`. [authApi.js:storeUser]
 - `signOut()` removes `jwt_token` and `kanban_user`. [authApi.js:signOut]
+
+### `profileApi.js` and `avatarImage.js`
+
+- `getProfile()`: `GET /user/me`. `updateName(name)`: `PATCH /user/me`.
+  `uploadAvatar(blob)`: `PUT /user/me/avatar` (multipart part `file`).
+  `removeAvatar()`: `DELETE /user/me/avatar`.
+- `avatarUrl(path)` prefixes `API_BASE_URL`; none stays `null`.
+- `withProfile(user, profile)` merges `name`, `userId` and `avatarUrl` into the
+  signed-in user, never `email`, and returns the same object if nothing changed.
+- `prepareAvatar(file)` turns a chosen picture (up to 25 MB) into an upright,
+  centre-cropped 512×512 JPEG `{blob, dataUrl}`.
+- `request()` sends a `FormData` body as it is, without a `Content-Type`.
 
 ### `boardApi.js`
 
@@ -254,7 +267,8 @@ are the ones actually requested.
   `consumeOauthCallback` calls `window.history.replaceState({}, '', '/')`.
   [authApi.js:signInWithGoogle, consumeOauthCallback]
 - **localStorage keys**:
-  - `jwt_token` and `kanban_user`: written by `persistSession`, removed by
+  - `jwt_token` and `kanban_user`: written by `persistSession` (and `storeUser`, which adds `userId` and
+    `avatarUrl` from the server profile), removed by
     `signOut`, read by every REST module. [authApi.js:persistSession, signOut]
   - `kanban_recent` [dashboardApi.js:RECENT_KEY]
   - `kanban_starred` [starredApi.js:STARRED_KEY]

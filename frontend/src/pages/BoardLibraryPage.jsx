@@ -29,10 +29,8 @@ import '../styles/library.css'
  * @param {Function} selectBoards  (allBoards, starredIds) => boards to show
  */
 export default function BoardLibraryPage({
-  user,
   onOpenBoard,
   onNavigate,
-  onSignOut,
   railId,
   title,
   toolbarTitle,
@@ -112,11 +110,9 @@ export default function BoardLibraryPage({
   return (
     <AppShell
       active={railId}
-      user={user}
       workspaces={data?.workspaces}
       onNavigate={navigate}
       onOpenBoard={onOpenBoard}
-      onSignOut={onSignOut}
     >
       <PageHeader
         crumbs={[title]}

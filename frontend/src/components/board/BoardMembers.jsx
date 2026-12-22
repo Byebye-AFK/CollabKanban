@@ -2,6 +2,7 @@ import React, { useCallback, useId, useRef, useState } from 'react'
 import Avatar from '../Avatar'
 import { PlusIcon } from '../shell/icons'
 import { useDismiss } from '../../hooks/useDismiss'
+import { useLivePerson } from '../../context/profileContext'
 
 /**
  * Who is on this board's team, in the header.
@@ -13,6 +14,8 @@ import { useDismiss } from '../../hooks/useDismiss'
  */
 const MAX_AVATARS = 4
 const AVATAR_SIZE = 22
+/** Avatars left in the header on small screens (see board.css). */
+const MAX_NARROW = 2
 
 export default function BoardMembers({ teamName, members = [], onAddPeople, addPeopleDisabledReason }) {
   const [open, setOpen] = useState(false)
@@ -22,7 +25,10 @@ export default function BoardMembers({ teamName, members = [], onAddPeople, addP
   const close = useCallback(() => setOpen(false), [])
   useDismiss(rootRef, open, close)
 
-  const shown = members.slice(0, MAX_AVATARS)
+  const live = useLivePerson()
+  const people = members.map(live)
+
+  const shown = people.slice(0, MAX_AVATARS)
   const overflow = members.length - shown.length
   const noun = members.length === 1 ? 'member' : 'members'
 
@@ -37,9 +43,14 @@ export default function BoardMembers({ teamName, members = [], onAddPeople, addP
         onClick={() => setOpen(o => !o)}
       >
         <span className="ui-avatars">
-          {shown.map(m => <Avatar key={m.userId ?? m.name} name={m.name} size={AVATAR_SIZE} decorative />)}
+          {shown.map(m => <Avatar key={m.userId ?? m.name} name={m.name} src={m.avatarUrl} size={AVATAR_SIZE} decorative />)}
+          {members.length > MAX_NARROW && (
+            <span className="ui-avatar is-more brd-more-narrow" style={{ '--size': `${AVATAR_SIZE}px` }} aria-hidden="true">
+              +{members.length - MAX_NARROW}
+            </span>
+          )}
           {overflow > 0 && (
-            <span className="ui-avatar is-more" style={{ '--size': `${AVATAR_SIZE}px` }} aria-hidden="true">
+            <span className="ui-avatar is-more brd-more-wide" style={{ '--size': `${AVATAR_SIZE}px` }} aria-hidden="true">
               +{overflow}
             </span>
           )}
@@ -53,9 +64,9 @@ export default function BoardMembers({ teamName, members = [], onAddPeople, addP
             <p className="brd-members-empty">No members yet.</p>
           ) : (
             <ul className="brd-members-list">
-              {members.map(m => (
+              {people.map(m => (
                 <li key={m.userId ?? m.name} className="brd-members-item">
-                  <Avatar name={m.name} size={AVATAR_SIZE} decorative />
+                  <Avatar name={m.name} src={m.avatarUrl} size={AVATAR_SIZE} decorative />
                   <span className="brd-members-text">
                     <span className="brd-members-name">{m.name}</span>
                     {m.email && <span className="brd-members-email">{m.email}</span>}

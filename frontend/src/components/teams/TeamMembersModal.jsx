@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import Modal from '../ui/Modal'
 import Avatar from '../Avatar'
+import { useLivePerson } from '../../context/profileContext'
 import { canManageTeam, canDeleteTeam, REASONS } from '../../api/capabilities'
 import { TEAM_ROLE_OPTIONS } from '../../api/roleLabels'
 import './teams.css'
@@ -49,6 +50,7 @@ export default function TeamMembersModal({
   const removeReasonId = useId()
   const deleteReasonId = useId()
 
+  const live = useLivePerson()
   const mayManage = canManageTeam(team)
   const mayDelete = canDeleteTeam(team)
 
@@ -91,11 +93,11 @@ export default function TeamMembersModal({
         <p className="tms-empty">No one is on {team.name} yet.</p>
       ) : (
         <ul className="tms-people tms-manage">
-          {team.members.map(m => {
+          {team.members.map(live).map(m => {
             const self = isSelf(m, team.me, selfEmail)
             return (
               <li key={m.userId ?? m.name} className="tms-person tms-member-row">
-                <Avatar name={m.name} size={22} decorative />
+                <Avatar name={m.name} src={m.avatarUrl} size={22} decorative />
                 <span className="tms-person-text">
                   <span className="tms-person-name">{m.name}{self ? ' (you)' : ''}</span>
                   {m.email && <span className="tms-person-email">{m.email}</span>}

@@ -1,10 +1,10 @@
 # components
 
 ## Overview
-React components for the CollabKanban frontend. Direct files are the Kanban stage (`KanbanBoard` → `KanbanColumn` → `TaskCard`), its create dialogs, the shared `Avatar`, and the signed-out `LoginModal`. Subdirectories group the app shell, shared UI primitives, board add-ons, library lists, dashboard sections and team dialogs. Components stay thin: data and writes arrive as props/callbacks (board state lives in `src/hooks/useBoard.js`), with `LoginModal` and `shell/Sidebar` the only components that call `src/api/*` network functions directly.
+React components for the CollabKanban frontend. Direct files are the Kanban stage (`KanbanBoard` → `KanbanColumn` → `TaskCard`), its create dialogs, the shared `Avatar`, and the signed-out `LoginModal`. Subdirectories group the app shell, shared UI primitives, board add-ons, library lists, dashboard sections and team dialogs. Components stay thin: data and writes arrive as props/callbacks (board state lives in `src/hooks/useBoard.js`), with `LoginModal`, `profile/EditProfileModal` and `shell/Sidebar` the only components that call `src/api/*` network functions directly.
 
 ## Interface
-- `Avatar` (default) `{ name, size = 20, decorative = false }` — initials disc coloured by `colorFor(name)`; returns `null` without a name [Avatar.jsx:Avatar]
+- `Avatar` (default) `{ name, src = null, size = 20, decorative = false }` — the picture at `src` (absolute URL), else an initials disc coloured by `colorFor(name)` (also when the image fails to load, until `src` changes); returns `null` without a name [Avatar.jsx:Avatar]
 - `KanbanBoard` (default) `{ board, columns, hiddenColumns, query, showDescriptions, createColumnOpen, onCreateColumnOpen, onAddColumn, onAddCard, onDeleteCard, onDeleteColumn, onHideColumn, onShowColumn, onMoveCard }` [KanbanBoard.jsx:KanbanBoard]
 - `KanbanColumn` (default) `{ column, columnIndex, boardName, query, drag, landedCardId, showDescription, onAddCard, onDeleteCard, onDeleteColumn, onHideColumn, onMoveCard, onDragStart, onDragEnd }` — includes internal `ColumnMenu` (Hide / Delete) [KanbanColumn.jsx:KanbanColumn, ColumnMenu]
 - `TaskCard` (default) `{ card, columnId, status, cardKey, query, landed, showDescription, onDelete, onDragStart, onDragEnd }` [TaskCard.jsx:TaskCard]
@@ -17,6 +17,7 @@ React components for the CollabKanban frontend. Direct files are the Kanban stag
   - [dashboard](./dashboard/README.md) — stat row, force-directed graph, workspace table
   - [onboarding](./onboarding/README.md) — the first-time guide
   - [library](./library/README.md) — grouped/flat grid, skeleton, toolbar shared by Boards and Teams
+  - `profile/` — `ProfileMenu` (last item in `PageHeader`; renders nothing without a user) and `EditProfileModal` (name and picture, saved only on Save, each part on its own). Both read `src/context/profileContext.js`, provided once by `App`; `useLivePerson()` there makes lists show your latest name and picture
   - [shell](./shell/README.md) — `AppShell`, `Sidebar`, `PageHeader`, icons, palette
   - [teams](./teams/README.md) — team row, create/add-members dialogs, `PeoplePicker`
   - [ui](./ui/README.md) — `Modal`, `GooeyInput`, `EncryptedText`

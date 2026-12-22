@@ -53,6 +53,7 @@
   border-radius: var(--radius-full);
   transition: background var(--dur-1);
 }
+.brd-members-btn .brd-more-narrow { display: none; }
 .brd-members-btn:hover,
 .brd-members-btn[aria-expanded='true'] { background: var(--bg-hover); }
 .brd-members-pop { top: calc(100% + 6px); right: 0; min-width: 260px; }
@@ -347,6 +348,14 @@
 
 @media (max-width: 760px) {
   .brd-kanban-usage { display: none; }
+}
+
+/* Two avatars and a count on small screens, so the profile button after
+   them stays on screen. */
+@media (max-width: 760px) {
+  .brd-members-btn .ui-avatars > :nth-child(n+3):not(.brd-more-narrow),
+  .brd-members-btn .brd-more-wide { display: none; }
+  .brd-members-btn .brd-more-narrow { display: inline-grid; }
 }
 
 /* Icon only on small screens; the text stays for screen readers. */

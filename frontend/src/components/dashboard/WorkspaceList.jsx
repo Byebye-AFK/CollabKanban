@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { accessSummary } from '../../api/roleLabels'
 import Avatar from '../Avatar'
+import { useLivePerson } from '../../context/profileContext'
 import { SortIcon, PlusIcon } from '../shell/icons'
 import { colorFor } from '../shell/palette'
 import { useDismiss } from '../../hooks/useDismiss'
@@ -24,6 +25,7 @@ export default function WorkspaceList({ workspaces, onOpenWorkspace, onCreateWor
   const actionsRef = useRef(null)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
   useDismiss(actionsRef, menuOpen, closeMenu)
+  const live = useLivePerson()
 
   const rows = useMemo(() => {
     const copy = [...workspaces]
@@ -89,8 +91,10 @@ export default function WorkspaceList({ workspaces, onOpenWorkspace, onCreateWor
               <tr><td className="ui-empty" colSpan={5}>You aren't in any workspace yet. Use New workspace to create one.</td></tr>
             )}
             {rows.map((ws) => {
-              const shown = ws.members.slice(0, MAX_SHOWN)
-              const extra = ws.members.length - shown.length
+              // `people` carries ids and pictures; `members` is names only.
+              const people = ws.people ?? ws.members.map(name => ({ name }))
+              const shown = people.slice(0, MAX_SHOWN).map(live)
+              const extra = people.length - shown.length
               return (
                 <tr key={ws.workspaceId} onClick={() => onOpenWorkspace?.(ws)}>
                   <td>
@@ -110,7 +114,7 @@ export default function WorkspaceList({ workspaces, onOpenWorkspace, onCreateWor
                   <td className="dsh-cell-muted">{ws.boards.length} board{ws.boards.length === 1 ? '' : 's'}</td>
                   <td>
                     <span className="ui-avatars">
-                      {shown.map(m => <Avatar key={m} name={m} size={20} />)}
+                      {shown.map(m => <Avatar key={m.userId ?? m.name} name={m.name} src={m.avatarUrl} size={20} />)}
                       {extra > 0 && <span className="ui-avatar is-more" style={{ '--size': '20px' }}>+{extra}</span>}
                     </span>
                   </td>
