@@ -1,5 +1,6 @@
 package com.collabKanban.Kanban.authentication;
 
+import com.collabKanban.Kanban.UserSpace.Users;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -23,6 +24,11 @@ public class JwtService {
     // HS256 needs a key of at least 256 bits.
     static final int MIN_KEY_BYTES = 32;
     private static final long TOKEN_TTL_MILLIS = 1000L * 60 * 60 * 24;
+
+    // The account's token_version when the token was issued.
+    static final String VERSION_CLAIM = "tv";
+    // The account's id: an email can be deleted and registered again, by someone else.
+    static final String USER_ID_CLAIM = "uid";
 
     private final SecretKey key;
 
@@ -58,13 +64,16 @@ public class JwtService {
         }
     }
 
-    public String generateToken(String email) {
+    public String generateToken(Users user) {
+        String email = user == null ? null : user.getEmail();
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("Cannot issue a token without an email");
         }
         long now = System.currentTimeMillis();
         return Jwts.builder()
                 .subject(email)
+                .claim(USER_ID_CLAIM, user.getUserId())
+                .claim(VERSION_CLAIM, user.getTokenVersion())
                 .issuedAt(new Date(now))
                 .expiration(new Date(now + TOKEN_TTL_MILLIS))
                 .signWith(key)
@@ -97,6 +106,15 @@ public class JwtService {
         Date expiration = claims.getExpiration();
         return email != null
                 && email.equals(claims.getSubject())
-                && (expiration == null || expiration.after(new Date()));
+                && (expiration == null || expiration.after(new Date()))
+                && isForThisAccount(claims, userDetails.getUser());
+    }
+
+    // Tokens from before these claims existed have neither: no version counts as 0, and no id is accepted.
+    private static boolean isForThisAccount(Claims claims, Users user) {
+        long version = claims.get(VERSION_CLAIM) instanceof Number n ? n.longValue() : 0L;
+        boolean sameUser = !(claims.get(USER_ID_CLAIM) instanceof Number id)
+                || (user.getUserId() != null && user.getUserId() == id.longValue());
+        return sameUser && version == user.getTokenVersion();
     }
 }

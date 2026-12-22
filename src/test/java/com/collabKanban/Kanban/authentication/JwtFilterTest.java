@@ -61,12 +61,24 @@ class JwtFilterTest {
         user.setEmail("ada@example.com");
         user.setName("Ada");
         when(detailsService.loadUserByUsername("ada@example.com")).thenReturn(new DetailsOfUser(user));
-        MockHttpServletRequest request = requestWith("Bearer " + jwtService.generateToken("ada@example.com"));
+        MockHttpServletRequest request = requestWith("Bearer " + jwtService.generateToken(JwtServiceTest.user("ada@example.com")));
 
         filter.doFilter(request, response, chain);
 
         verify(chain).doFilter(request, response);
         assertNotNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    @Test
+    void tokenOfAnEarlierVersionContinuesUnauthenticated() throws Exception {
+        Users user = JwtServiceTest.user("ada@example.com");
+        MockHttpServletRequest request = requestWith("Bearer " + jwtService.generateToken(user));
+        user.setTokenVersion(user.getTokenVersion() + 1);
+        when(detailsService.loadUserByUsername("ada@example.com")).thenReturn(new DetailsOfUser(user));
+
+        filter.doFilter(request, response, chain);
+
+        assertUnauthenticatedAndContinued(request);
     }
 
     @Test
@@ -104,7 +116,7 @@ class JwtFilterTest {
 
     @Test
     void tokenSignedWithAnotherKeyContinuesUnauthenticated() throws Exception {
-        String foreign = new JwtService("").generateToken("ada@example.com");
+        String foreign = new JwtService("").generateToken(JwtServiceTest.user("ada@example.com"));
         MockHttpServletRequest request = requestWith("Bearer " + foreign);
 
         filter.doFilter(request, response, chain);
@@ -115,7 +127,7 @@ class JwtFilterTest {
     @Test
     void deletedUserContinuesUnauthenticated() throws Exception {
         when(detailsService.loadUserByUsername(anyString())).thenThrow(new UsernameNotFoundException("gone"));
-        MockHttpServletRequest request = requestWith("Bearer " + jwtService.generateToken("ada@example.com"));
+        MockHttpServletRequest request = requestWith("Bearer " + jwtService.generateToken(JwtServiceTest.user("ada@example.com")));
 
         filter.doFilter(request, response, chain);
 

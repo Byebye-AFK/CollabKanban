@@ -34,7 +34,8 @@ React SPA ──REST + Bearer JWT──▶ Controllers ─▶ Services ─▶ JP
 - Public routes are `/user/add`, `/user/login`, `/oauth2/**`,
   `/login/oauth2/**`, `/ws/**` and `/error`. Every other route needs a valid
   `Authorization: Bearer <jwt>`. A missing, malformed, expired or wrongly
-  signed token, or a token for a deleted user, leaves the request
+  signed token, or a token for a deleted user or an earlier token version of
+  the account, leaves the request
   unauthenticated, and protected routes answer 401.
 - CORS and the WebSocket endpoint allow only `http://localhost:5173`.
 - The JWT signing key comes from `jwtsecret` (Base64, at least 32 bytes), so
@@ -64,7 +65,8 @@ React SPA ──REST + Bearer JWT──▶ Controllers ─▶ Services ─▶ JP
   including `version`, to `/topic/board/{boardId}`. The broker keeps no
   history, so clients refetch after a reconnect.
 - Google OAuth2: on first login a `Users` row is created with the Google
-  display name. The browser is then redirected to
+  display name. On the first Google login to an account made by password
+  signup, its password and earlier tokens stop working. The browser is then redirected to
   `<frontendurl>/oauth2/callback#token=<jwt>`. The token is in the fragment,
   so it is never sent to a server.
 - Logging goes through SLF4J. There are no `System.out` calls.

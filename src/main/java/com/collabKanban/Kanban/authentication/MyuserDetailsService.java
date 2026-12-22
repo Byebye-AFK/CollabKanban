@@ -32,4 +32,13 @@ public class MyuserDetailsService implements UserDetailsService {
         }
         return new DetailsOfUser(user);
     }
+
+    /**
+     * For sockets, which outlive the token they connected with: whether the user loaded at CONNECT still has the
+     * account's current token version. False when the account was claimed or deleted since.
+     */
+    public boolean isStillCurrent(Users loaded) {
+        Integer version = userRepo.findTokenVersion(loaded.getUserId());
+        return version != null && version == loaded.getTokenVersion();
+    }
 }
