@@ -6,6 +6,7 @@ import BoardsPage from './pages/BoardsPage'
 import StarredPage from './pages/StarredPage'
 import TeamsPage from './pages/TeamsPage'
 import LoginModal from './components/LoginModal'
+import ThemeToggle from './components/ui/ThemeToggle'
 import InvitationScreen from './components/invites/InvitationScreen'
 import WaitingScreen from './components/invites/WaitingScreen'
 import { getStoredUser, signOut as clearSession, consumeOauthCallback } from './api/authApi'
@@ -63,9 +64,9 @@ const css = {
     margin: '12px 16px 0',
     padding: '10px 14px',
     borderRadius: 8,
-    border: '1px solid var(--border, #d0d7de)',
-    background: 'var(--bg-elevated, #fff)',
-    color: 'var(--text, inherit)',
+    border: '1px solid var(--line-strong)',
+    background: 'var(--bg-surface)',
+    color: 'var(--text-1)',
     fontSize: 14,
   },
   app: {
@@ -355,6 +356,7 @@ export default function App() {
     return (
       <div style={css.app}>
         <main style={{ ...css.main, overflow: 'auto' }}>
+          <ThemeToggle className="inv-theme" />
           {invite.phase === 'opening' ? (
             <div className="inv-screen">
               <section className="inv-card" aria-busy="true" aria-label="Opening board">

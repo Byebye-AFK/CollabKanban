@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════
-   Design tokens — one light theme for the whole app.
+   Design tokens — a light and a dark theme for the whole app.
 
    Flat, quiet surfaces in the manner of Linear: an off-white ground,
    white cards with hairline borders, grey text in four steps and a
@@ -8,9 +8,13 @@
    menu) reads at once.
 
    Defined on :root rather than under a page class, so the board and
-   every other page draw from the same set.
+   every other page draw from the same set. The dark theme overrides the
+   colours at the end of this file; dark.css adds the few rules that
+   are about shape and outline rather than colour.
    ═════════════════════════════════════════════════════════════ */
 :root {
+  color-scheme: light;
+
   /* ── Surfaces ── */
   --bg-app:      #F4F4F5;   /* behind the sidebar and the main panel */
   --bg-panel:    #FCFCFC;   /* the inset main panel */
@@ -23,16 +27,29 @@
   --line:        #EAEAEC;
   --line-strong: #DCDCE0;
 
+  --bg-subtle-hover: #EFEFF1;
+  --shimmer:     #EDEDEF;   /* the moving band in skeletons */
+  --scrim:       rgba(20, 20, 24, 0.18);
+  --dot-grid:    #E4E4E7;
+  --ring:        #71717A;   /* graph rings, legend included */
+  --ring-soft:   #A1A1AA;
+  --scroll:       rgba(0, 0, 0, 0.10);
+  --scroll-hover: rgba(0, 0, 0, 0.18);
+
   /* ── Text ── */
   --text-1: #1C1C21;
   --text-2: #3F3F46;
   --text-3: #6E6E78;
   --text-4: #A1A1AA;
+  --text-inverse: #FFFFFF;   /* on a --text-1 fill */
 
   /* ── Accent and states ── */
   --accent:        #5E6AD2;
   --accent-strong: #4C57C2;
   --accent-soft:   #EEF0FC;
+  --accent-text:   #5E6AD2;                    /* accent as text or line, not fill */
+  --accent-halo:   rgba(94, 106, 210, 0.14);   /* around a focused field */
+  --accent-ring:   rgba(94, 106, 210, 0.45);
 
   --danger:      #E5484D;
   --danger-soft: #FDEDED;
@@ -63,7 +80,8 @@
   --shadow-drag:
     0 2px 6px rgba(0, 0, 0, 0.06),
     0 12px 28px rgba(0, 0, 0, 0.12);
-  --focus-ring: 0 0 0 2px var(--bg-surface), 0 0 0 4px rgba(94, 106, 210, 0.45);
+  --shadow-primary: 0 1px 2px rgba(76, 87, 194, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --focus-ring: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--accent-ring);
 
   /* ── Type ── */
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -88,4 +106,66 @@
   --sidebar-w: 244px;
   --header-h:  44px;
   --column-w:  316px;
+}
+
+/* ── Dark ───────────────────────────────────────────────────────
+   Pitch black, white and iOS blue. Every surface is #000; only small
+   fills (chips, hovers, skeletons) are lifted off it. */
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg-app:      #000000;
+  --bg-panel:    #000000;
+  --bg-board:    #000000;
+  --bg-surface:  #000000;
+  --bg-subtle:   #161617;
+  --bg-hover:    rgba(255, 255, 255, 0.08);
+  --bg-active:   rgba(255, 255, 255, 0.14);
+
+  --line:        #333336;
+  --line-strong: #56565A;
+
+  --bg-subtle-hover: #232325;
+  --shimmer:     #2C2C2E;
+  --scrim:       rgba(0, 0, 0, 0.6);
+  --dot-grid:    #2C2C2E;
+  --ring:        #D2D2D7;
+  --ring-soft:   #86868B;
+  --scroll:       rgba(255, 255, 255, 0.22);
+  --scroll-hover: rgba(255, 255, 255, 0.36);
+
+  --text-1: #FFFFFF;
+  --text-2: #D2D2D7;
+  --text-3: #A1A1A6;
+  --text-4: #86868B;
+  --text-inverse: #000000;
+
+  /* Fills are a step deeper than iOS blue so white labels stay legible. */
+  --accent:        #0071E3;
+  --accent-strong: #0066CC;
+  --accent-soft:   #06213F;
+  --accent-text:   #0A84FF;
+  --accent-halo:   rgba(10, 132, 255, 0.32);
+  --accent-ring:   #0A84FF;
+
+  --danger:      #FF453A;
+  --danger-soft: #2E0F0D;
+  --success:     #30D158;
+  --warning:     #FFD60A;
+
+  --status-backlog:  #86868B;
+  --status-todo:     #D2D2D7;
+  --status-started:  #FFD60A;
+  --status-done:     #0A84FF;
+  --status-canceled: #6E6E73;
+
+  /* A shadow cannot show on black: floating things get a white outline. */
+  --shadow-card:       0 0 0 transparent;
+  --shadow-card-hover: 0 0 0 transparent;
+  --shadow-pop:        0 0 0 1px rgba(255, 255, 255, 0.4), 0 16px 48px #000;
+  --shadow-drag:       0 0 0 1px #0A84FF, 0 12px 32px rgba(10, 132, 255, 0.3);
+  --shadow-primary:    none;
+
+  /* San Francisco where the device has it, as on apple.com. */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
 }

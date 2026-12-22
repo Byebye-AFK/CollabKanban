@@ -1,9 +1,10 @@
 import React from 'react'
 import { Chevron } from './icons'
+import ThemeToggle from '../ui/ThemeToggle'
 
 /**
  * The thin bar across the top of the main panel: breadcrumb, and a
- * slot on the right for the page's own controls. Its left padding leaves
+ * slot on the right for the page's own controls, then the theme toggle. Its left padding leaves
  * room for the fixed CollabKanban logo that toggles the sidebar (see
  * SidebarLogo), so the breadcrumb is never covered.
  *
@@ -37,7 +38,10 @@ export default function PageHeader({ crumbs = [], children }) {
         })}
       </nav>
 
-      {children && <div className="app-header-right">{children}</div>}
+      <div className="app-header-right">
+        {children}
+        <ThemeToggle />
+      </div>
     </header>
   )
 }

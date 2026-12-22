@@ -33,7 +33,7 @@
   background: var(--accent);
   border-color: transparent;
   color: #fff;
-  box-shadow: 0 1px 2px rgba(76, 87, 194, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  box-shadow: var(--shadow-primary);
 }
 .ui-btn.is-primary:hover:not(:disabled) { background: var(--accent-strong); }
 
@@ -95,7 +95,7 @@
 .ui-select:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(94, 106, 210, 0.14);
+  box-shadow: 0 0 0 3px var(--accent-halo);
 }
 .ui-textarea { min-height: 88px; resize: vertical; line-height: 1.5; }
 
@@ -270,7 +270,7 @@
   flex-shrink: 0;
 }
 button.ui-chip:hover { border-color: var(--line-strong); color: var(--text-1); }
-.ui-chip.is-on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.ui-chip.is-on { border-color: var(--accent-text); color: var(--accent-text); background: var(--accent-soft); }
 
 /* ── Avatars ────────────────────────────────────────────────── */
 .ui-avatar {
@@ -389,7 +389,7 @@ button.ui-chip:hover { border-color: var(--line-strong); color: var(--text-1); }
   align-items: flex-start;
   justify-content: center;
   padding: 12vh 16px 16px;
-  background: rgba(20, 20, 24, 0.18);
+  background: var(--scrim);
   animation: ui-fade-in var(--dur-2) ease-out;
 }
 
@@ -451,7 +451,7 @@ button.ui-chip:hover { border-color: var(--line-strong); color: var(--text-1); }
   padding: 8px 14px;
   border-radius: var(--radius-md);
   background: var(--text-1);
-  color: #fff;
+  color: var(--text-inverse);
   font-size: var(--fs-13);
   box-shadow: var(--shadow-pop);
   transform: translateX(-50%);
@@ -528,7 +528,7 @@ button.ui-chip:hover { border-color: var(--line-strong); color: var(--text-1); }
 
 .ui-skeleton {
   border-radius: var(--radius-xs);
-  background: linear-gradient(90deg, var(--bg-subtle) 0%, #EDEDEF 50%, var(--bg-subtle) 100%);
+  background: linear-gradient(90deg, var(--bg-subtle) 0%, var(--shimmer) 50%, var(--bg-subtle) 100%);
   background-size: 200% 100%;
   animation: ui-shimmer 1.4s ease-in-out infinite;
 }

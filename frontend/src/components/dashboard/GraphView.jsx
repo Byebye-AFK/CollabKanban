@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshIcon } from '../shell/icons'
+import { getTheme } from '../../api/themeApi'
+import { useTheme } from '../../hooks/useTheme'
 
 /**
  * GraphView — a force-directed map of the user's org, drawn flat.
  *
  *   ◎ you  ──  ○ workspace  ──  ∘ team
  *
- * Hollow rings and hairline links in greys only: role is carried by
+ * Hollow rings and hairline links in greys (blue when lit in the dark theme): role is carried by
  * size and stroke weight, never colour, so the map reads like a diagram
  * rather than a chart. Runs a small custom force simulation (repulsion
  * + link springs + centre gravity) on a 2D canvas. The graph is tiny
@@ -15,20 +17,40 @@ import { RefreshIcon } from '../shell/icons'
  */
 
 // ── Palette ──────────────────────────────────────────────────
-// Drawn to a canvas, so these can't be CSS tokens; they mirror
-// --bg-surface, --line and the --text-* greys in styles/tokens.css.
-const NODE_FILL    = '#FFFFFF'   // rings are filled with the ground, so links stop at the rim
-const NODE_LINE    = '#71717A'
-const NODE_SOFT    = '#A1A1AA'
-const NODE_INK     = '#1C1C21'
-const LINK_ON      = '#D4D4D8'
-const LINK_LIT     = '#1C1C21'
-const LINK_OFF     = 'rgba(212,212,216,0.35)'
-const LABEL_HALO   = '#FFFFFF'
-const LABEL_STRONG = '#3F3F46'
-const LABEL_MUTED  = '#6E6E78'
-const TIP_BG       = '#FFFFFF'
-const TIP_LINE     = '#EAEAEC'
+// Drawn to a canvas, so these can't be CSS tokens; they mirror the
+// surfaces, lines, greys and accent in styles/tokens.css, per theme.
+const PALETTES = {
+  light: {
+    nodeFill:    '#FFFFFF',   // rings are filled with the ground, so links stop at the rim
+    nodeLine:    '#71717A',
+    nodeSoft:    '#A1A1AA',
+    nodeLit:     '#1C1C21',
+    linkOn:      '#D4D4D8',
+    linkLit:     '#1C1C21',
+    linkOff:     'rgba(212,212,216,0.35)',
+    labelHalo:   '#FFFFFF',
+    labelInk:    '#1C1C21',
+    labelStrong: '#3F3F46',
+    labelMuted:  '#6E6E78',
+    tipBg:       '#FFFFFF',
+    tipLine:     '#EAEAEC',
+  },
+  dark: {
+    nodeFill:    '#000000',
+    nodeLine:    '#D2D2D7',
+    nodeSoft:    '#86868B',
+    nodeLit:     '#0A84FF',
+    linkOn:      '#48484A',
+    linkLit:     '#0A84FF',
+    linkOff:     'rgba(72,72,74,0.4)',
+    labelHalo:   '#000000',
+    labelInk:    '#FFFFFF',
+    labelStrong: '#D2D2D7',
+    labelMuted:  '#A1A1A6',
+    tipBg:       '#000000',
+    tipLine:     '#86868B',
+  },
+}
 const FONT         = 'Inter, system-ui, sans-serif'
 
 /** Ring weights, in px. Hover adds HOVER_GROW to both radius and weight. */
@@ -96,6 +118,8 @@ export default function GraphView({ workspaces, userName, onSelectWorkspace }) {
   )
 
   const graph = useMemo(() => buildGraph(visible, userName), [visible, userName])
+
+  const { theme } = useTheme()
 
   // Rebuild + reheat whenever the graph changes.
   useEffect(() => {
@@ -224,6 +248,7 @@ export default function GraphView({ workspaces, userName, onSelectWorkspace }) {
     }
 
     const draw = () => {
+      const c = PALETTES[getTheme()]
       const s = stateRef.current
       const map = byId()
       const lit = s.hover ? neighboursOf(s.hover) : null
@@ -234,7 +259,7 @@ export default function GraphView({ workspaces, userName, onSelectWorkspace }) {
         const n1 = map.get(l.source), n2 = map.get(l.target)
         if (!n1 || !n2) continue
         const on = !lit || (lit.has(n1.id) && lit.has(n2.id))
-        ctx.strokeStyle = !on ? LINK_OFF : lit ? LINK_LIT : LINK_ON
+        ctx.strokeStyle = !on ? c.linkOff : lit ? c.linkLit : c.linkOn
         ctx.lineWidth = 1
         ctx.beginPath()
         ctx.moveTo(n1.x, n1.y)
@@ -251,10 +276,10 @@ export default function GraphView({ workspaces, userName, onSelectWorkspace }) {
 
         ctx.beginPath()
         ctx.arc(n.x, n.y, n.r + grow, 0, Math.PI * 2)
-        ctx.fillStyle = NODE_FILL
+        ctx.fillStyle = c.nodeFill
         ctx.fill()
         ctx.lineWidth = STROKE[n.type] + grow
-        ctx.strokeStyle = isHover ? NODE_INK : n.type === 'team' ? NODE_SOFT : NODE_LINE
+        ctx.strokeStyle = isHover ? c.nodeLit : n.type === 'team' ? c.nodeSoft : c.nodeLine
         ctx.stroke()
 
         // You get a second, finer ring — a target rather than a dot.
@@ -280,9 +305,9 @@ export default function GraphView({ workspaces, userName, onSelectWorkspace }) {
         ctx.textAlign = 'center'
         ctx.textBaseline = 'top'
         ctx.lineWidth = 3
-        ctx.strokeStyle = LABEL_HALO // halo keeps labels readable over links
+        ctx.strokeStyle = c.labelHalo // halo keeps labels readable over links
         ctx.strokeText(n.label, n.x, labelY)
-        ctx.fillStyle = isHover ? NODE_INK : n.type === 'team' ? LABEL_MUTED : LABEL_STRONG
+        ctx.fillStyle = isHover ? c.labelInk : n.type === 'team' ? c.labelMuted : c.labelStrong
         ctx.fillText(n.label, n.x, labelY)
         ctx.globalAlpha = 1
       }
@@ -305,8 +330,8 @@ export default function GraphView({ workspaces, userName, onSelectWorkspace }) {
           if (bx + w > size.w - 6) bx = n.x - n.r - 12 - w
           by = Math.min(size.h - h - 6, Math.max(6, by))
 
-          ctx.fillStyle = TIP_BG
-          ctx.strokeStyle = TIP_LINE
+          ctx.fillStyle = c.tipBg
+          ctx.strokeStyle = c.tipLine
           ctx.lineWidth = 1
           ctx.beginPath()
           if (ctx.roundRect) ctx.roundRect(bx, by, w, h, 6)
@@ -317,10 +342,10 @@ export default function GraphView({ workspaces, userName, onSelectWorkspace }) {
           ctx.textAlign = 'left'
           ctx.textBaseline = 'top'
           ctx.font = `500 12px ${FONT}`
-          ctx.fillStyle = NODE_INK
+          ctx.fillStyle = c.labelInk
           ctx.fillText(lines[0], bx + 10, by + 9)
           ctx.font = `400 11px ${FONT}`
-          ctx.fillStyle = LABEL_MUTED
+          ctx.fillStyle = c.labelMuted
           ctx.fillText(lines[1], bx + 10, by + 25)
         }
       }
@@ -406,6 +431,9 @@ export default function GraphView({ workspaces, userName, onSelectWorkspace }) {
       canvas.removeEventListener('click', onClick)
     }
   }, [onSelectWorkspace])
+
+  // Repaint in the new colours; with no heat added, the layout stays put.
+  useEffect(() => { stateRef.current.kick?.(0) }, [theme])
 
   const reheat = () => {
     const s = stateRef.current

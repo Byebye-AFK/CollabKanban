@@ -31,7 +31,7 @@
   transition: background var(--dur-2), border-color var(--dur-2);
 }
 .lp-nav.is-stuck { background: var(--bg-surface); border-bottom-color: var(--line); }
-.lp-nav-right { display: flex; gap: 8px; }
+.lp-nav-right { display: flex; align-items: center; gap: 8px; }
 
 .lp-brand {
   display: inline-flex;
@@ -57,7 +57,7 @@
   position: absolute;
   inset: -60px 0 30% 0;
   z-index: 0;
-  background-image: radial-gradient(circle, #E4E4E7 1px, transparent 1px);
+  background-image: radial-gradient(circle, var(--dot-grid) 1px, transparent 1px);
   background-size: 22px 22px;
   -webkit-mask-image: radial-gradient(ellipse 60% 60% at 50% 30%, #000 30%, transparent 75%);
   mask-image: radial-gradient(ellipse 60% 60% at 50% 30%, #000 30%, transparent 75%);

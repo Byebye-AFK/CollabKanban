@@ -1,5 +1,6 @@
 @import './styles/tokens.css';
 @import './styles/ui.css';
+@import './styles/dark.css';
 
 /* ── Reset ──────────────────────────────────────────────────── */
 *, *::before, *::after {
@@ -55,13 +56,13 @@ input, textarea, select {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.10);
+  background: var(--scroll);
   border: 3px solid transparent;
   background-clip: padding-box;
   border-radius: var(--radius-full);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(0, 0, 0, 0.18);
+  background-color: var(--scroll-hover);
 }
 
 /* ── Utility ────────────────────────────────────────────────── */

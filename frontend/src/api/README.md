@@ -261,6 +261,8 @@ are the ones actually requested.
   - `kanban_hidden_columns`, a map from `boardId` to column ids
     [boardPrefsApi.js:HIDDEN_KEY]
   - `kanban_board_display` [boardPrefsApi.js:DISPLAY_KEY]
+  - `kanban_theme`, `light` or `dark` [themeApi.js:THEME_KEY]; also read by
+    `public/theme-init.js` before the first paint
 - **Module-level mutable state**:
   - `lastWorkspaces` is replaced on every `getDashboard()` and by
     `cacheWorkspace`. [dashboardApi.js:lastWorkspaces]

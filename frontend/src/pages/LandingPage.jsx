@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react'
 import Avatar from '../components/Avatar'
 import { StatusIcon, UnassignedIcon } from '../components/shell/icons'
+import ThemeToggle from '../components/ui/ThemeToggle'
 import { STATUS } from '../api/boardStatus'
 import './LandingPage.css'
 
@@ -220,6 +221,7 @@ export default function LandingPage({ onOpenBoard, onLogin }) {
       <nav className="lp-nav" ref={navRef}>
         <Brand />
         <div className="lp-nav-right">
+          <ThemeToggle />
           <button className="ui-btn is-ghost" onClick={onLogin}>Sign in</button>
           <button className="ui-btn is-primary" onClick={onOpenBoard}>Get started</button>
         </div>

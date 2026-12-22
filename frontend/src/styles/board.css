@@ -299,7 +299,7 @@
 /* ── Column types & Kanban rules ─────────────────────────────── */
 .brd-type-picker { display: flex; flex-wrap: wrap; gap: 6px; }
 
-.brd-menu-check { margin-left: auto; color: var(--accent); }
+.brd-menu-check { margin-left: auto; color: var(--accent-text); }
 
 .brd-col-warn {
   display: inline-flex;
@@ -347,4 +347,9 @@
 
 @media (max-width: 760px) {
   .brd-kanban-usage { display: none; }
+}
+
+/* Icon only on small screens; the text stays for screen readers. */
+@media (max-width: 760px) {
+  .brd-members > .ui-btn > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
 }

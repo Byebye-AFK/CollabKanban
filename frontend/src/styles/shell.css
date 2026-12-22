@@ -54,7 +54,7 @@
   position: fixed;
   inset: 0;
   z-index: 40;
-  background: rgba(15, 15, 20, 0.18);
+  background: var(--scrim);
   animation: ui-fade-in var(--dur-2) var(--ease-out);
 }
 
@@ -88,7 +88,7 @@
   border-radius: var(--radius-sm);
   background: var(--text-1);
 }
-.app-brand-mark i { display: block; width: 3px; border-radius: 1px; background: #fff; }
+.app-brand-mark i { display: block; width: 3px; border-radius: 1px; background: var(--text-inverse); }
 .app-brand-mark i:nth-child(1) { height: 10px; }
 .app-brand-mark i:nth-child(2) { height: 6px; }
 .app-brand-mark i:nth-child(3) { height: 8px; }
@@ -415,4 +415,15 @@ button.app-crumb:hover { background: var(--bg-hover); color: var(--text-1); }
 
 @media (max-width: 760px) {
   .app-content { padding: 20px 16px 48px; }
+}
+
+/* On small screens the header keeps its controls on screen: the logo loses
+   its name (the button's aria-label still says it) and the breadcrumb is
+   the part that gives way. */
+@media (max-width: 760px) {
+  .app { --logo-w: 3.5rem; }
+  .app-brand-name { display: none; }
+  .app-crumbs { overflow: hidden; }
+  .app-header-right { flex-shrink: 0; }
+  .app-header-right .gooey-input { --gooey-w: 200px; }
 }
