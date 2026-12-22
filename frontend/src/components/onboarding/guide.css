@@ -1,0 +1,88 @@
+/* First-time guide — a ring round the real control, an arrow, a card. */
+
+.gd { position: fixed; inset: 0; z-index: 150; overflow: hidden; animation: ui-fade-in var(--dur-3) ease-out; }
+.gd-scrim { position: absolute; inset: 0; background: var(--guide-scrim); }
+
+/* The ring's outer shadow dims everything but what is inside it. */
+.gd-ring {
+  position: absolute;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 0 200vmax var(--guide-scrim);
+}
+.gd-ring::before,
+.gd-ring::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--accent-text);
+  border-radius: inherit;
+}
+.gd-ring::after { animation: gd-pulse 1.6s var(--ease-out) infinite; }
+@keyframes gd-pulse {
+  from { opacity: 0.9; transform: none; }
+  to   { opacity: 0; transform: scale(1.12, 1.45); }
+}
+
+.gd-arrow {
+  position: absolute;
+  margin-left: -12px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--guide-arrow);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: gd-bounce 900ms ease-in-out infinite alternate;
+}
+.gd-arrow.is-down { rotate: 180deg; }
+@keyframes gd-bounce { to { transform: translateY(7px); } }
+
+.gd-card {
+  position: absolute;
+  width: min(340px, calc(100vw - 24px));
+  padding: 18px 18px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-pop);
+}
+.gd-card.is-centred { left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.gd-title { font-size: var(--fs-16); font-weight: 600; letter-spacing: -0.01em; color: var(--text-1); }
+.gd-body { margin-top: 6px; color: var(--text-2); font-size: var(--fs-13); line-height: 1.55; }
+.gd-note { margin-top: 8px; color: var(--text-3); font-size: var(--fs-12); }
+
+.gd-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.gd-actions { display: flex; gap: 6px; margin-left: auto; }
+.gd-dots { display: inline-flex; gap: 5px; }
+.gd-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong); }
+.gd-dots i.is-on { background: var(--accent-text); }
+
+/* The travelling copy of a card. */
+.gd-drag {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  padding: 0 18px;
+  border: 1px solid var(--accent-text);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-1);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  pointer-events: none;
+  animation: gd-carry 3.2s var(--ease-standard) infinite;
+}
+.gd-drag-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gd-hand { position: absolute; right: 18%; bottom: -14px; fill: var(--bg-surface); color: var(--text-1); }
+@keyframes gd-carry {
+  0%        { opacity: 0; transform: none; }
+  12%, 24%  { opacity: 1; transform: rotate(-1.5deg) scale(1.02); }
+  66%, 84%  { opacity: 1; transform: translateX(var(--dx)); }
+  96%, 100% { opacity: 0; transform: translateX(var(--dx)); }
+}
+
+/* Without motion the copy cannot travel, so it is left out; the arrow and
+   the words still say it. The global rule in index.css stills the rest. */
+@media (prefers-reduced-motion: reduce) {
+  .gd-drag, .gd-ring::after { display: none; }
+}

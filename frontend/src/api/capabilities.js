@@ -27,6 +27,10 @@ export function teamsWhereBoardCanBeCreated(workspace) {
   return (workspace?.teams ?? []).filter(canCreateBoardIn)
 }
 
+/** Whether a board can be made in this workspace at all, in an existing team or a new one. */
+export const canCreateBoardAnywhereIn = ws =>
+  teamsWhereBoardCanBeCreated(ws).length > 0 || canCreateBoardWithNewTeam(ws)
+
 /** Why a control is disabled, in words a person can act on. */
 export const REASONS = {
   addPeople: 'Only Team Leaders and workspace managers can add people',
@@ -36,5 +40,6 @@ export const REASONS = {
   createTeam: 'Only workspace managers can create teams',
   newTeam: 'Only workspace managers can create a board with a new team',
   createBoard: 'Only Team Leaders and workspace managers can create boards',
+  noWorkspace: 'Create a workspace first',
   viewOnly: 'You can view this board but not change it',
 }

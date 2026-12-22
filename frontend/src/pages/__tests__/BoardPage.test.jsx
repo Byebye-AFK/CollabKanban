@@ -126,3 +126,38 @@ describe('BoardPage sharing', () => {
     expect(screen.queryByRole('button', { name: /Invite to team/ })).not.toBeInTheDocument()
   })
 })
+
+describe('BoardPage guide', () => {
+  const twoColumns = { canEdit: true, columns: [
+    { columnId: 1, name: 'Ready', type: 'TODO', position: 1, cards: [{ cardId: 100, title: 'Docs', position: 0 }] },
+    { columnId: 2, name: 'Done', type: 'DONE', position: 2, cards: [] },
+  ] }
+  const show = (flags, email) => {
+    state.board = board(flags)
+    return render(<BoardPage boardId={5} workspace={workspace()} user={{ name: 'x', email }} />)
+  }
+
+  test('shows how to move a card once, on the first board with somewhere to move it', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event')
+    const { unmount } = show(twoColumns, 'g1@x.io')
+    expect(screen.getByRole('dialog', { name: 'Move a card' })).toBeInTheDocument()
+    expect(screen.getByTestId('guide-drag')).toHaveTextContent('Docs')
+    await userEvent.click(screen.getByRole('button', { name: 'Got it' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    unmount()
+    show(twoColumns, 'g1@x.io')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test('waits when there is no second column, no saved card, or no permission', () => {
+    const { unmount } = show({ canEdit: true }, 'g2@x.io')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    unmount()
+    const saving = { ...twoColumns, columns: twoColumns.columns.map(c => ({ ...c, cards: c.cards.map(x => ({ ...x, _isOptimistic: true })) })) }
+    const second = show(saving, 'g2@x.io')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    second.unmount()
+    show({ ...twoColumns, canEdit: false }, 'g2@x.io')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})

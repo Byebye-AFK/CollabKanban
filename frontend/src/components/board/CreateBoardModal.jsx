@@ -24,6 +24,10 @@ const NEW_TEAM = '__new__'
  * board in, plus "New team" when the workspace allows it. Choosing it
  * sends no teamId: the server creates a team named after the board.
  *
+ * Opened from a workspace, the dialog is fixed to it. Opened from the home
+ * page it also gets `workspaces` to choose from; the caller holds the
+ * choice and swaps `workspace` through `onWorkspaceChange`.
+ *
  * Teams and people both come from /workspace/mine, so nothing is
  * fetched here. `onSubmit({name, teamId, userIds})` resolves to
  * `{failed, open}`. When some people could not be added the board
@@ -58,7 +62,7 @@ function PeopleSection({ workspace, team, canAddPeople, candidates, selected, on
   )
 }
 
-export default function CreateBoardModal({ workspace, onSubmit, onClose }) {
+export default function CreateBoardModal({ workspace, workspaces = [], onWorkspaceChange, onSubmit, onClose }) {
   const teams = teamsWhereBoardCanBeCreated(workspace)
   const allowNewTeam = canCreateBoardWithNewTeam(workspace)
   const [name, setName] = useState('')
@@ -107,6 +111,13 @@ export default function CreateBoardModal({ workspace, onSubmit, onClose }) {
     setSubmitting(false)
   }
 
+  // Teams and people belong to a workspace, so picks do not carry over.
+  const changeWorkspace = (e) => {
+    setTeamId('')
+    setSelected(new Set())
+    onWorkspaceChange?.(workspaces.find(w => String(w.workspaceId) === e.target.value))
+  }
+
   const handleSubmit = (e) => {
     e.preventDefault()
     if (!canSubmit) return
@@ -145,6 +156,22 @@ export default function CreateBoardModal({ workspace, onSubmit, onClose }) {
           onChange={e => setName(e.target.value)}
         />
       </label>
+
+      {workspaces.length > 1 && (
+        <label className="ui-field">
+          <span className="ui-label">Workspace</span>
+          <select
+            className="ui-select"
+            value={String(workspace.workspaceId)}
+            disabled={isCreated || submitting}
+            onChange={changeWorkspace}
+          >
+            {workspaces.map(w => (
+              <option key={w.workspaceId} value={String(w.workspaceId)}>{w.name}</option>
+            ))}
+          </select>
+        </label>
+      )}
 
       {teams.length === 0 && !allowNewTeam ? (
         <p className="ui-hint">

@@ -1,12 +1,12 @@
 /* ══════════════════════════════════════════════════════════════
-   Dashboard — the stat row, the flat graph and the workspace table.
+   Dashboard — the stat row, recent boards and teams, the flat graph and the workspace table.
    Shell, panels and primitives come from styles/shell.css and ui.css.
    ═════════════════════════════════════════════════════════════ */
 
 /* ── Stats ──────────────────────────────────────────────────── */
 .dsh-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
@@ -68,6 +68,15 @@
   animation-delay: var(--md, 0ms);
 }
 @keyframes dsh-grow { from { width: 0; } }
+
+/* ── Recent boards and teams ────────────────────────────────── */
+.dsh-overview { display: flex; flex-direction: column; gap: 20px; }
+.dsh-recent { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.dsh-recent-list { display: flex; flex-direction: column; gap: 1px; padding: 6px; }
+.dsh-recent-list .dsh-boardrow { height: 46px; }
+.dsh-recent-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.dsh-recent-text > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dsh-recent-name { font-weight: 500; color: var(--text-1); }
 
 /* ── Graph ──────────────────────────────────────────────────── */
 .dsh-scope { width: auto; min-height: 28px; padding: 2px 8px; font-size: var(--fs-12); }
@@ -166,8 +175,10 @@
 .dsh-boardmeta { font-size: var(--fs-12); }
 
 @media (max-width: 900px) {
-  .dsh-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dsh-stat:nth-child(3) { border-left: none; }
-  .dsh-stat:nth-child(n + 3) { border-top: 1px solid var(--line); }
   .dsh-canvas-wrap { height: 320px; }
+}
+@media (max-width: 760px) {
+  .dsh-recent { grid-template-columns: minmax(0, 1fr); }
+  .dsh-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dsh-stat:nth-child(3) { grid-column: 1 / -1; border-left: none; border-top: 1px solid var(--line); }
 }

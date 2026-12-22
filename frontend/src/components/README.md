@@ -15,6 +15,7 @@ React components for the CollabKanban frontend. Direct files are the Kanban stag
   - [board](./board/README.md) — members popover, Display menu, Hidden columns panel, Create board dialog
   - [boards](./boards/README.md) — Boards library row and progress ring
   - [dashboard](./dashboard/README.md) — stat row, force-directed graph, workspace table
+  - [onboarding](./onboarding/README.md) — the first-time guide
   - [library](./library/README.md) — grouped/flat grid, skeleton, toolbar shared by Boards and Teams
   - [shell](./shell/README.md) — `AppShell`, `Sidebar`, `PageHeader`, icons, palette
   - [teams](./teams/README.md) — team row, create/add-members dialogs, `PeoplePicker`

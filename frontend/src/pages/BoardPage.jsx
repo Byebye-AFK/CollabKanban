@@ -8,6 +8,9 @@ import { BoardIcon, InviteIcon, PlusIcon, RefreshIcon, TrashIcon, WarnIcon } fro
 import KanbanBoard from '../components/KanbanBoard'
 import BoardMembers from '../components/board/BoardMembers'
 import DisplayMenu from '../components/board/DisplayMenu'
+import GuideTour from '../components/onboarding/GuideTour'
+import { boardSteps } from '../components/onboarding/steps'
+import { useGuide } from '../hooks/useGuide'
 import KanbanModeToggle from '../components/board/KanbanModeToggle'
 import AddTeamMembersModal from '../components/teams/AddTeamMembersModal'
 import { deleteBoard } from '../api/boardApi'
@@ -129,7 +132,7 @@ export default function BoardPage({
   const changeDisplay = useCallback((change) => setDisplayState(setDisplay(change)), [])
 
   // No sidebar entry is this page, so every routable one leaves it.
-  const { navigate, toast } = useRailNavigate(null, onNavigate)
+  const { navigate: leave, toast } = useRailNavigate(null, onNavigate)
 
   const allColumns = useMemo(() => board?.columns ?? [], [board])
   const { shown, hidden } = useMemo(() => partitionColumns(allColumns, hiddenIds), [allColumns, hiddenIds])
@@ -153,6 +156,15 @@ export default function BoardPage({
   const canEdit = canEditBoard(board)
   const canDelete = canManageBoard(board)
   const canShare = canShareBoard(board)
+
+  // The guide shows how to move a card, so it waits for a saved card on
+  // screen with another column to move it to, and for dialogs to close.
+  const isDialogOpen = sharing || addingPeople || createColumnOpen
+  const canShowMove = canEdit && !query && !isDialogOpen && columns.length > 1
+    && columns.some(c => (c.cards ?? []).some(card => !card._isOptimistic))
+  const guide = useGuide('board', user, canShowMove)
+  const navigate = id => (id === 'guide' && canShowMove ? guide.open() : leave(id))
+
   const teamName = team?.name || board?.teamName || 'this team'
 
   const handleDeleteBoard = async () => {
@@ -331,6 +343,8 @@ export default function BoardPage({
           onClose={() => setAddingPeople(false)}
         />
       )}
+
+      {guide.isOpen && canShowMove && <GuideTour steps={boardSteps()} onClose={guide.close} />}
 
       {(notice || toast) && <div className="ui-toast" role="status">{notice || toast}</div>}
     </AppShell>

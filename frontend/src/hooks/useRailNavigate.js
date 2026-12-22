@@ -6,9 +6,9 @@ const TOAST_MS = 2200
 /**
  * Rail destinations App can route to: the pages themselves, plus the
  * dashboard's own sections, which App reaches by opening the dashboard
- * scrolled to them.
+ * scrolled to them, and the guide, which starts there too.
  */
-const ROUTABLE = ['dashboard', 'boards', 'starred', 'teams', 'graph', 'workspaces']
+const ROUTABLE = ['dashboard', 'boards', 'starred', 'teams', 'graph', 'workspaces', 'guide']
 
 /**
  * Rail navigation for the library pages (Boards, Teams).

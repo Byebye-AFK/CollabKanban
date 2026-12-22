@@ -34,6 +34,8 @@ The hooks stay thin. REST, socket, and derivation logic lives in
   `{ team, canManage, addMembers }`. `addMembers(userIds)` resolves to
   `{ added: number[], failed: { userId, message }[] }`, the shape that
   [api/teamsApi.js:addTeamMembers] returns.
+- `useGuide(part, user, isReady)` [useGuide.js:useGuide] opens a part of the
+  first-time guide once per user and returns `{ isOpen, open, close }`.
 - `useTheme()` [useTheme.js:useTheme] returns `{ theme, isDark, toggleTheme }`,
   in step across every component and open tab.
 - `useDecryptTree(ref, isActive)` [useDecryptTree.js:useDecryptTree] returns

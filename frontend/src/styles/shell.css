@@ -399,7 +399,9 @@ button.app-crumb:hover { background: var(--bg-hover); color: var(--text-1); }
   padding: 6px 8px 6px 14px;
   border-bottom: 1px solid var(--line);
 }
+.app-panel-head > .app-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .app-panel-title {
+  flex-shrink: 0;
   font-size: var(--fs-13);
   font-weight: 600;
   color: var(--text-1);
@@ -409,6 +411,7 @@ button.app-crumb:hover { background: var(--bg-hover); color: var(--text-1); }
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
   margin-left: auto;
 }
 .app-panel-actions .ui-menu { top: calc(100% + 4px); right: 0; }
