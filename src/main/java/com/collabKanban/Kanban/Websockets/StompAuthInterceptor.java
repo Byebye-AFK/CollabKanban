@@ -120,6 +120,11 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         Users user = sessionUser(accessor.getUser())
                 .orElseThrow(() -> new AccessDeniedException("Not signed in"));
 
+        // The socket may be older than the account's current token version (see BoardFrameGuard).
+        if (!userDetailsService.isStillCurrent(user)) {
+            throw new AccessDeniedException("Not signed in");
+        }
+
         Long boardId = boardIdOf(accessor.getDestination())
                 .orElseThrow(() -> new AccessDeniedException("Unknown destination"));
 
