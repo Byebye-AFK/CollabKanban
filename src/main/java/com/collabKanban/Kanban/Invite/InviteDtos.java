@@ -50,7 +50,7 @@ public final class InviteDtos {
                            Long requestId) {
     }
 
-    public record PersonRef(Long userId, String userName) {
+    public record PersonRef(Long userId, String userName, String avatarPath) {
     }
 
     public record InviteItem(Long inviteId, TeamRole role, PersonRef createdBy, Instant createdAt,

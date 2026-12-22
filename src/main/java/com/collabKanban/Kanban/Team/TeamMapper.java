@@ -59,6 +59,7 @@ public final class TeamMapper {
         response.setUserId(user.getUserId());
         response.setUserName(user.getName());
         response.setUserEmail(user.getEmail());
+        response.setAvatarPath(user.avatarPath());
         response.setRole(row.getRole());
         response.setAddedAt(row.getAddedAt());
         return response;
@@ -69,6 +70,7 @@ public final class TeamMapper {
         response.setUserId(user.getUserId());
         response.setUserName(user.getName());
         response.setUserEmail(user.getEmail());
+        response.setAvatarPath(user.avatarPath());
         return response;
     }
 }

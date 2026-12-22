@@ -296,7 +296,8 @@ public class InviteService {
             direct.add(m.getUserId());
         }
         return links.stream().map(i -> new InviteItem(i.getId(), i.getRole(),
-                new PersonRef(i.getCreatedBy().getUserId(), i.getCreatedBy().getName()),
+                new PersonRef(i.getCreatedBy().getUserId(), i.getCreatedBy().getName(),
+                        i.getCreatedBy().avatarPath()),
                 i.getCreatedAt(), i.getExpiresAt(), i.getUseCount(), i.getMaxUses(),
                 direct.contains(i.getCreatedBy().getUserId()) && i.getUseCount() < i.getMaxUses(),
                 i.getBoard().getBoardId(), i.getBoard().getName())).toList();

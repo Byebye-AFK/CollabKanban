@@ -13,6 +13,7 @@ public class TeamMemberResponse {
     private Long userId;
     private String userName;
     private String userEmail;
+    private String avatarPath;
     private TeamRole role;
     private Instant addedAt;
 }

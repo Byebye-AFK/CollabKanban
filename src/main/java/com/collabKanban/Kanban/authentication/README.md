@@ -22,7 +22,8 @@ Generate a key with `openssl rand -base64 32`.
       `/login/oauth2/**`, `/ws/**` and `/error`, plus GET/HEAD
       `/actuator/health` (also with a trailing slash, and the `/liveness` and
       `/readiness` probes under it) for uptime pingers (only `{"status":"UP"}` or 503
-      `DOWN`; no other actuator endpoint is exposed). Every other request,
+      `DOWN`; no other actuator endpoint is exposed), and GET `/avatars/*`
+      (profile pictures; the unguessable URL is the permission). Every other request,
       `/user/delete/{id}` included, must be authenticated.
     - `oauth2Login` with `OauthService` as its success handler.
     - `JwtFilter` added before `UsernamePasswordAuthenticationFilter`.
