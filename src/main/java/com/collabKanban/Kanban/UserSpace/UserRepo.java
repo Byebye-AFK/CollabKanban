@@ -13,6 +13,11 @@ public interface UserRepo extends JpaRepository<Users, Long> {
         Users findByname(String name);
         Users findByemail(String email);
 
+        /** Locks the account row, so two changes to one profile (two uploads, say) take turns. */
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
+        @Query("SELECT u FROM Users u WHERE u.userId = :id")
+        Optional<Users> lockById(@Param("id") Long id);
+
         /** The row stays locked until the transaction ends, so two Google sign-ins cannot both claim it. */
         @Lock(LockModeType.PESSIMISTIC_WRITE)
         @Query("SELECT u FROM Users u WHERE u.email = :email")

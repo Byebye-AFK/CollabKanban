@@ -19,6 +19,10 @@ They return `ResponseEntity<Map<String,Object>>`, built by the private
 `{ timestamp, status, error, message, path }`. `timestamp` is
 `Instant.now().toString()` and `path` is `request.getRequestURI()`.
 
+Two more handlers cover the profile picture upload:
+`MaxUploadSizeExceededException` is a 413 "That picture is too large. The
+limit is 2 MB.", and any other `MultipartException` a 400.
+
 ## Invariants
 - There is deliberately no catch-all `Exception`/`Throwable` handler. Any other
   exception falls through to Spring's default error handling, which answers 500

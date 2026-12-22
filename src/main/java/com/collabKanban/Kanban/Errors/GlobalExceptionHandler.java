@@ -10,6 +10,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
@@ -68,6 +70,21 @@ public class GlobalExceptionHandler {
             EntityNotFoundException ex, HttpServletRequest request) {
         log.debug("Missing entity on {}", request.getRequestURI(), ex);
         return error(HttpStatus.NOT_FOUND, "That item no longer exists.", request);
+    }
+
+    /** Over spring.servlet.multipart.max-file-size; the only upload is the profile picture. */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleTooLarge(
+            MaxUploadSizeExceededException ex, HttpServletRequest request) {
+        log.debug("Upload too large on {}", request.getRequestURI(), ex);
+        return error(HttpStatus.CONTENT_TOO_LARGE, "That picture is too large. The limit is 2 MB.", request);
+    }
+
+    /** A multipart body that cannot be read is the client's mistake, not a server error. */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<Map<String, Object>> handleBadUpload(MultipartException ex, HttpServletRequest request) {
+        log.debug("Unreadable upload on {}", request.getRequestURI(), ex);
+        return error(HttpStatus.BAD_REQUEST, "The upload could not be read. Please try again.", request);
     }
 
     private static ResponseEntity<Map<String, Object>> error(

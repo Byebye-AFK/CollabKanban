@@ -102,6 +102,8 @@ final class BoardMapper {
         response.setPosition(card.getPosition());
         Users assignee = card.getAssignedTo();
         response.setAssignedTo(assignee == null ? null : assignee.getUserId());
+        response.setAssignedToName(assignee == null ? null : assignee.getName());
+        response.setAssignedToAvatarPath(assignee == null ? null : assignee.avatarPath());
         response.setVersion(card.getVersion());
         return response;
     }

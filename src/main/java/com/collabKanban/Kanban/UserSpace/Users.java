@@ -9,6 +9,7 @@ import lombok.Setter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Getter
 @Setter
@@ -27,6 +28,15 @@ public class Users {
     private String email;
 
     private String password;
+
+    /** Public name of the current profile picture; null when there is none. Every upload gets a new one. */
+    @Column(name = "avatar_token", unique = true)
+    private UUID avatarToken;
+
+    /** The picture's URL path on this API, or null. Not a getter, so it is never treated as a property. */
+    public String avatarPath() {
+        return avatarToken == null ? null : "/avatars/" + avatarToken;
+    }
 
     /** True once a Google sign-in proved that the person owns the email. Password signup proves nothing. */
     @Column( nullable = false)

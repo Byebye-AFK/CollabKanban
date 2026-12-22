@@ -71,7 +71,7 @@ public class JoinRequestService {
         return requestRepo.findPendingOfTeam(teamId, clock.instant()).stream().map(r -> {
             Users creator = r.getInvite() == null ? null : r.getInvite().getCreatedBy();
             return new RequestItem(r.getId(), TeamMapper.toUserResponse(r.getInvited()), r.getRequestedRole(),
-                    creator == null ? null : new PersonRef(creator.getUserId(), creator.getName()),
+                    creator == null ? null : new PersonRef(creator.getUserId(), creator.getName(), creator.avatarPath()),
                     r.getBoard() == null ? null : r.getBoard().getBoardId(),
                     r.getBoard() == null ? null : r.getBoard().getName(),
                     r.getCreatedAt(), r.getExpiresAt(), r.getVersion());

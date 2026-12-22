@@ -168,7 +168,12 @@ public class CardService {
         res.setTitle(card.getTitle());
         res.setDescription(card.getDescription());
         res.setPosition(card.getPosition());
-        res.setAssignedTo(card.getAssignedTo() != null ? card.getAssignedTo().getUserId() : null);
+        Users assignee = card.getAssignedTo();
+        if (assignee != null) {
+            res.setAssignedTo(assignee.getUserId());
+            res.setAssignedToName(assignee.getName());
+            res.setAssignedToAvatarPath(assignee.avatarPath());
+        }
         res.setVersion(card.getVersion());
         return res;
     }

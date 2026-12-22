@@ -3,6 +3,7 @@ package com.collabKanban.Kanban.authentication;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -48,6 +49,8 @@ public class Security {
                    // anything added later must require a token.
                    .requestMatchers("/user/add","/user/login","/oauth2/**","/login/oauth2/**","/ws/**","/error","/actuator/health","/actuator/health/**").permitAll()
                    // Uptime pingers; the response is only {"status":"UP"|"DOWN"}.
+                   // Profile pictures: an <img> cannot send a token; the unguessable URL is the permission.
+                   .requestMatchers(HttpMethod.GET, "/avatars/*").permitAll()
 
                    .anyRequest().authenticated());
 

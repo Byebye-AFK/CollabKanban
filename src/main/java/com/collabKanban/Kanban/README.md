@@ -11,7 +11,8 @@ request/response types, error mapping, security and STOMP messaging.
   `SpringApplication.run`. Component scanning covers every sub-package below.
 - Sub-packages:
   - [`UserSpace`](./UserSpace/README.md): the `Users` entity, signup, login
-    (JWT), self-service account delete. `/user/**`.
+    (JWT), self-service account delete, own profile and picture. `/user/**`,
+    `/avatars/**`.
   - [`WorkSpace`](./WorkSpace/README.md): workspaces and their managers,
     `GET /workspace/mine` (the main read used by the frontend), and
     `WorkspaceAccess`, the shared permission check. `/workspace/**`.

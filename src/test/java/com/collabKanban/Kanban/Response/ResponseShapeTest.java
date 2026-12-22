@@ -20,6 +20,7 @@ class ResponseShapeTest {
         u.setUserId(id);
         u.setUserName("Ada");
         u.setUserEmail("ada@example.com");
+        u.setAvatarPath("/avatars/abc");
         return u;
     }
 
@@ -72,6 +73,7 @@ class ResponseShapeTest {
         assertThat(json.get("me").get("userId").asLong()).isEqualTo(1L);
         assertThat(json.get("me").get("userName").asText()).isEqualTo("Ada");
         assertThat(json.get("me").get("userEmail").asText()).isEqualTo("ada@example.com");
+        assertThat(json.get("me").get("avatarPath").asText()).isEqualTo("/avatars/abc");
         JsonNode caps = json.get("capabilities");
         assertThat(caps.get("canManageWorkspace").asBoolean()).isTrue();
         assertThat(caps.get("canDeleteWorkspace").asBoolean()).isFalse();
@@ -92,6 +94,9 @@ class ResponseShapeTest {
         assertThat(m.get("userId").asLong()).isEqualTo(1L);
         assertThat(m.get("userName").asText()).isEqualTo("Ada");
         assertThat(m.get("userEmail").asText()).isEqualTo("ada@example.com");
+        // No picture is sent as an explicit null, not left out.
+        assertThat(m.has("avatarPath")).isTrue();
+        assertThat(m.get("avatarPath").isNull()).isTrue();
         assertThat(m.get("role").asText()).isEqualTo("TEAM_LEADER");
         assertThat(m.get("addedAt").asText()).contains("2026-01-01");
 
@@ -105,6 +110,26 @@ class ResponseShapeTest {
         assertThat(b.get("canManage").asBoolean()).isTrue();
         assertThat(b.get("kanbanMode").asBoolean()).isTrue();
         assertThat(b.has("manager")).isFalse();
+    }
+
+    @Test
+    void cardAndPersonCarryTheAssigneeNameAndPicture() throws Exception {
+        CardResponse card = new CardResponse();
+        card.setAssignedTo(7L);
+        card.setAssignedToName("Ada");
+        card.setAssignedToAvatarPath("/avatars/abc");
+        JsonNode json = mapper.readTree(mapper.writeValueAsString(card));
+        assertThat(json.get("assignedTo").asLong()).isEqualTo(7L);
+        assertThat(json.get("assignedToName").asText()).isEqualTo("Ada");
+        assertThat(json.get("assignedToAvatarPath").asText()).isEqualTo("/avatars/abc");
+
+        JsonNode unassigned = mapper.readTree(mapper.writeValueAsString(new CardResponse()));
+        assertThat(unassigned.get("assignedToName").isNull()).isTrue();
+        assertThat(unassigned.get("assignedToAvatarPath").isNull()).isTrue();
+
+        JsonNode person = mapper.readTree(mapper.writeValueAsString(
+                new com.collabKanban.Kanban.Invite.InviteDtos.PersonRef(7L, "Ada", "/avatars/abc")));
+        assertThat(person.get("avatarPath").asText()).isEqualTo("/avatars/abc");
     }
 
     @Test

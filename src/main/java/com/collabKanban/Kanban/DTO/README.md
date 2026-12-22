@@ -20,6 +20,7 @@ validation annotations. Each service validates the fields it needs and answers
 | `MoveCardReq` | `Long boardId`, `Long targetColumnId`, `Long position`, `Long version` (optional) | `PUT /card/move/{id}` |
 | `TeamMemberCreateReq` | `Long userId`, `Long teamId` | `POST /team/addMember`, `DELETE /team/removeMember` |
 | `UserAuthReq` | `String email`, `String password` | `POST /user/login` |
+| `UpdateProfileReq` (record) | `String name`; other properties are ignored | `PATCH /user/me` |
 
 ## Invariants
 - No user id in a body is trusted as the caller. The caller always comes from
