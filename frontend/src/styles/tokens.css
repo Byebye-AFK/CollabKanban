@@ -30,6 +30,8 @@
   --bg-subtle-hover: #EFEFF1;
   --shimmer:     #EDEDEF;   /* the moving band in skeletons */
   --scrim:       rgba(20, 20, 24, 0.18);
+  --guide-scrim: rgba(20, 20, 24, 0.55);   /* dims all but one control */
+  --guide-arrow: #FFFFFF;
   --dot-grid:    #E4E4E7;
   --ring:        #71717A;   /* graph rings, legend included */
   --ring-soft:   #A1A1AA;
@@ -128,6 +130,7 @@
   --bg-subtle-hover: #232325;
   --shimmer:     #2C2C2E;
   --scrim:       rgba(0, 0, 0, 0.6);
+  --guide-scrim: rgba(0, 0, 0, 0.72);
   --dot-grid:    #2C2C2E;
   --ring:        #D2D2D7;
   --ring-soft:   #86868B;

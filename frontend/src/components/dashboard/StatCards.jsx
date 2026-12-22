@@ -2,11 +2,11 @@ import React from 'react'
 import { Chevron } from '../shell/icons'
 
 /**
- * The four numbers that head the dashboard, as one quiet row.
+ * The three cells that head the dashboard, as one quiet row.
  *
  * Two counters (workspaces, teams — the latter with a meter per
- * workspace) and two "pick up where you left off" cells that open what
- * they name.
+ * workspace) and the last workspace, which opens it. Recent boards and
+ * teams have their own panels beneath (see RecentPanels).
  */
 const STAGGER_MS = 50
 
@@ -43,8 +43,8 @@ function Stat({ stat, index }) {
   )
 }
 
-export default function StatCards({ stats, workspaces, onOpenWorkspace, onOpenBoard }) {
-  const { teamCount, boardCount, openCards, lastWorkspace, lastVisitedBoard, lastVisitedLabel } = stats
+export default function StatCards({ stats, workspaces, onOpenWorkspace }) {
+  const { teamCount, boardCount, openCards, lastWorkspace } = stats
 
   const maxTeams = Math.max(1, ...workspaces.map(w => w.teams.length))
 
@@ -70,15 +70,6 @@ export default function StatCards({ stats, workspaces, onOpenWorkspace, onOpenBo
       small: true,
       meta: lastWorkspace ? `${lastWorkspace.teams.length} teams` : 'Open one to get started',
       onClick: lastWorkspace ? () => onOpenWorkspace?.(lastWorkspace) : undefined,
-    },
-    {
-      label: 'Last board',
-      value: lastVisitedBoard ? lastVisitedBoard.name : 'None yet',
-      small: true,
-      meta: lastVisitedBoard
-        ? `${lastVisitedBoard.workspaceName || 'Board'} · ${lastVisitedLabel}`
-        : 'No boards opened yet',
-      onClick: lastVisitedBoard ? () => onOpenBoard?.(lastVisitedBoard.boardId) : undefined,
     },
   ]
 

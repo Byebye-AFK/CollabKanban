@@ -3,10 +3,8 @@ import Avatar from '../Avatar'
 import { Icon, GLYPHS, ChevronDown, BoardIcon, PlusIcon } from './icons'
 import { colorFor } from './palette'
 import CreateBoardModal from '../board/CreateBoardModal'
-import { createBoard } from '../../api/boardApi'
-import { cacheWorkspace, withBoard, getDashboard } from '../../api/dashboardApi'
-import { canCreateBoardWithNewTeam, teamsWhereBoardCanBeCreated, REASONS } from '../../api/capabilities'
-import { addTeamMembers, withTeamMembers } from '../../api/teamsApi'
+import { createBoardIn } from '../../api/createBoardIn'
+import { canCreateBoardAnywhereIn, REASONS } from '../../api/capabilities'
 import { totalPendingRequests, pendingLabel } from '../../api/invitesApi'
 
 /**
@@ -28,6 +26,7 @@ export const NAV = [
   { id: 'workspaces', label: 'Workspaces', group: 'Workspace' },
 ]
 
+const GUIDE = { id: 'guide', label: 'How it works' }
 const SETTINGS = { id: 'settings', label: 'Settings' }
 
 function NavItem({ item, active, onClick, badge = 0, children }) {
@@ -72,55 +71,14 @@ function Group({ label, children }) {
   )
 }
 
-/** The workspace as the server now sees it, or null when the reload fails. */
-async function reloadedWorkspace(workspaceId) {
-  try {
-    const { workspaces } = await getDashboard()
-    return workspaces.find(w => w.workspaceId === workspaceId) ?? null
-  } catch {
-    return null
-  }
-}
-
 function WorkspaceTree({ workspace, isInitiallyOpen, activeBoardId, onOpenBoard }) {
   const [isOpen, setOpen] = useState(isInitiallyOpen)
   const [isCreating, setCreating] = useState(false)
   const boards = workspace.boards ?? []
-  const mayCreateBoard = teamsWhereBoardCanBeCreated(workspace).length > 0 || canCreateBoardWithNewTeam(workspace)
+  const mayCreateBoard = canCreateBoardAnywhereIn(workspace)
   const reasonId = useId()
 
-  // The new board goes last, then the picked people join its team. The
-  // cache is updated before opening so the board page already shows
-  // both. If anyone was not added, the dialog reports it and opens the
-  // board itself through `open`.
-  const handleCreate = async ({ name, teamId, userIds = [] }) => {
-    const board = await createBoard({
-      name,
-      teamId,
-      workspaceId: workspace.workspaceId,
-      position: boards.length,
-    })
-    // With no team picked the server made one, which this workspace copy
-    // does not know yet: reload, so the board opens with its team and flags.
-    if (teamId == null) {
-      const fresh = await reloadedWorkspace(workspace.workspaceId)
-      const created = fresh?.boards.find(b => b.boardId === board.boardId)
-      const updated = created ? fresh : withBoard([workspace], workspace.workspaceId, board)[0]
-      if (!created) cacheWorkspace(updated)
-      const open = () => onOpenBoard?.(board.boardId, updated, board.name)
-      open()
-      return { failed: [], open }
-    }
-    const { added, failed } = await addTeamMembers(teamId, userIds)
-    const joined = (workspace.people ?? []).filter(p => added.includes(p.userId))
-    const [withNewBoard] = withBoard([workspace], workspace.workspaceId, board)
-    const updated = withTeamMembers(withNewBoard, teamId, joined)
-    cacheWorkspace(updated)
-
-    const open = () => onOpenBoard?.(board.boardId, updated, board.name)
-    if (failed.length === 0) open()
-    return { failed, open }
-  }
+  const handleCreate = values => createBoardIn(workspace, values, onOpenBoard)
 
   return (
     <div className="app-tree">
@@ -233,6 +191,7 @@ const Sidebar = forwardRef(function Sidebar({
       </div>
 
       <div className="app-sidebar-foot">
+        <NavItem item={GUIDE} active={false} onClick={() => onNavigate?.(GUIDE.id)} />
         <NavItem item={SETTINGS} active={false} onClick={() => onNavigate?.(SETTINGS.id)} />
         <div className="app-user">
           <Avatar name={user?.name || 'Guest'} size={22} decorative />

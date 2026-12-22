@@ -51,7 +51,7 @@ export default function WorkspaceList({ workspaces, onOpenWorkspace, onCreateWor
             <SortIcon />
           </button>
 
-          <button className="ui-btn" onClick={onCreateWorkspace}>
+          <button className="ui-btn" data-guide="new-workspace" onClick={onCreateWorkspace}>
             <PlusIcon size={12} />
             New workspace
           </button>

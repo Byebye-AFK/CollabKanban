@@ -471,3 +471,11 @@ describe('TeamsPage join requests', () => {
     vi.unstubAllGlobals()
   })
 })
+
+test('opens the team it was asked for, and says so once', async () => {
+  getDashboard.mockResolvedValue({ workspaces: [workspace], stats: {} })
+  const onTeamShown = vi.fn()
+  render(<TeamsPage user={{ name: 'Swathesh' }} initialTeamKey="1-t2" onTeamShown={onTeamShown} />)
+  expect(await screen.findByRole('dialog', { name: /Backend/ })).toBeInTheDocument()
+  expect(onTeamShown).toHaveBeenCalledTimes(1)
+})

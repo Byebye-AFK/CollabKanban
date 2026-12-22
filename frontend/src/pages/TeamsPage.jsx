@@ -48,7 +48,7 @@ function addedNotice(count, teamName) {
   return `Added ${count} member${count === 1 ? '' : 's'} to ${teamName}`
 }
 
-export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) {
+export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut, initialTeamKey = null, onTeamShown }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -60,7 +60,9 @@ export default function TeamsPage({ user, onNavigate, onOpenBoard, onSignOut }) 
   const [notice, setNotice] = useState(null)
   // Teams are re-found by id after every reload, so the dialogs always
   // show what the server last said rather than a stale copy.
-  const [managingKey, setManagingKey] = useState(null)
+  // The home page can ask for one team; its dialog opens once teams load.
+  const [managingKey, setManagingKey] = useState(initialTeamKey)
+  useEffect(() => { if (initialTeamKey) onTeamShown?.() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [deletingKey, setDeletingKey] = useState(null)
   const [reviewingKey, setReviewingKey] = useState(null)
 

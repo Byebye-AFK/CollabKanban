@@ -29,9 +29,10 @@ const PAGES = ['dashboard', 'boards', 'starred', 'teams']
 /**
  * Rail entries that are sections of the dashboard rather than pages of
  * their own. Clicked from another page they have to open the dashboard
- * first, which then scrolls to them.
+ * first, which then scrolls to them. The guide
+ * ("How it works") starts on the dashboard the same way.
  */
-const DASHBOARD_SECTIONS = ['graph', 'workspaces']
+const DASHBOARD_SECTIONS = ['graph', 'workspaces', 'guide']
 
 const SESSION_ENDED_NOTICE = 'Your session ended. Please sign in again.'
 const BOARD_LOAD_FAILED_NOTICE = 'Could not load that board. Please try again.'
@@ -87,6 +88,8 @@ const css = {
 export default function App() {
   // Which signed-in page is showing while no board is open.
   const [view, setView] = useState('dashboard')
+  // A team the dashboard asked the Teams page to open.
+  const [pendingTeamKey, setPendingTeamKey] = useState(null)
   // null → dashboard (when signed in) or landing page
   const [activeBoardId, setActiveBoardId] = useState(null)
   const [activeBoardName, setActiveBoardName] = useState(null)
@@ -223,7 +226,7 @@ export default function App() {
 
   /**
    * Opens a board and records the visit so the dashboard's
-   * "Last board" tile has something to point at.
+   * "Recent boards" panel has something to list.
    */
   const openBoard = (id, workspace, boardName, { push = true } = {}) => {
     const parsed = parseInt(id, 10)
@@ -256,6 +259,7 @@ export default function App() {
    * which says so rather than silently doing nothing.
    */
   const navigate = (id) => {
+    setPendingTeamKey(null)
     if (PAGES.includes(id) || DASHBOARD_SECTIONS.includes(id)) backToDashboard()
     if (PAGES.includes(id)) {
       setPendingSection(null)
@@ -446,7 +450,14 @@ export default function App() {
     return (
       <div style={css.app}>
         <main style={css.main}>
-          <TeamsPage user={user} onNavigate={navigate} onOpenBoard={openBoard} onSignOut={signOut} />
+          <TeamsPage
+            user={user}
+            onNavigate={navigate}
+            onOpenBoard={openBoard}
+            onSignOut={signOut}
+            initialTeamKey={pendingTeamKey}
+            onTeamShown={() => setPendingTeamKey(null)}
+          />
         </main>
       </div>
     )
@@ -461,6 +472,10 @@ export default function App() {
           <DashboardPage
             user={user}
             onOpenBoard={(id, workspace) => openBoard(id, workspace)}
+            onOpenTeam={team => {
+              setPendingTeamKey(`${team.workspaceId}-${team.id}`)
+              setView('teams')
+            }}
             onNavigate={navigate}
             onSignOut={signOut}
             initialSection={pendingSection}

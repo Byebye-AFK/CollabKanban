@@ -6,22 +6,28 @@ import EncryptedText from '../components/ui/EncryptedText'
 import { useDecryptTree } from '../hooks/useDecryptTree'
 import { BoardIcon, Chevron, WarnIcon } from '../components/shell/icons'
 import Modal from '../components/ui/Modal'
+import RecentPanels from '../components/dashboard/RecentPanels'
+import GuideTour from '../components/onboarding/GuideTour'
+import { homeSteps } from '../components/onboarding/steps'
 import StatCards from '../components/dashboard/StatCards'
 import GraphView from '../components/dashboard/GraphView'
 import MyRequests from '../components/invites/MyRequests'
 import WorkspaceList from '../components/dashboard/WorkspaceList'
 import CreateWorkspaceModal from '../components/dashboard/CreateWorkspaceModal'
 import useScrollSpy from '../hooks/useScrollSpy'
+import { useGuide } from '../hooks/useGuide'
+import { setGuideSeen } from '../api/guideApi'
+import { createTeam } from '../api/teamsApi'
 import { canDeleteWorkspace } from '../api/capabilities'
 import { accessSummary } from '../api/roleLabels'
-import { getDashboard, createWorkspace, relativeTime, deleteWorkspace, forgetWorkspace, forgetVisit, workspaceStats } from '../api/dashboardApi'
+import { getDashboard, createWorkspace, deleteWorkspace, forgetWorkspace, forgetVisit, workspaceStats } from '../api/dashboardApi'
 import { boardProgress } from '../api/boardsApi'
 import './DashboardPage.css'
 
 /**
  * DashboardPage — the signed-in home.
  *
- * A greeting, four numbers, the org graph and the workspace table, in
+ * A greeting, a few numbers, recent boards and teams, the org graph and the workspace table, in
  * one calm column. The sidebar's Graph view and Workspaces entries are
  * sections of this page: clicking one scrolls here, and the sidebar
  * highlight follows whichever section is on screen.
@@ -51,6 +57,7 @@ function greeting(date = new Date()) {
 export default function DashboardPage({
   user,
   onOpenBoard,
+  onOpenTeam,
   onNavigate,
   onSignOut,
   initialSection = null,
@@ -70,6 +77,7 @@ export default function DashboardPage({
   const [deletingWorkspace, setDeletingWorkspace] = useState(false)
   const [creatingWorkspace, setCreatingWorkspace] = useState(false)
   const [loadError, setLoadError] = useState(null)
+  const guide = useGuide('home', user, !loading && !!data)
 
   const statsRef = useRef(null)
   const graphRef = useRef(null)
@@ -130,6 +138,12 @@ export default function DashboardPage({
     container.scrollTo({ top, behavior: 'smooth' })
   }
 
+  /** "How it works": the home part now, and the board part at the next board. */
+  const replayGuide = () => {
+    setGuideSeen(user, 'board', false)
+    guide.open()
+  }
+
   /**
    * A section the sidebar asked for from another page.
    *
@@ -139,6 +153,11 @@ export default function DashboardPage({
    */
   useEffect(() => {
     if (!initialSection || loading || !data) return
+    if (initialSection === 'guide') {
+      replayGuide()
+      onSectionShown?.()
+      return
+    }
     const targets = { graph: graphRef, workspaces: listRef }
     scrollToSection(targets[initialSection]?.current ?? null)
     onSectionShown?.()
@@ -150,6 +169,7 @@ export default function DashboardPage({
     if (id === 'graph') return scrollToSection(graphRef.current)
     if (id === 'workspaces') return scrollToSection(listRef.current)
     if (id === 'dashboard') return scrollToSection(null)
+    if (id === 'guide') return replayGuide()
     if (OTHER_PAGES.includes(id)) return onNavigate?.(id)
     setToast(`${id[0].toUpperCase() + id.slice(1)} is coming next`)
   }
@@ -189,6 +209,20 @@ export default function DashboardPage({
     setToast(`Created ${created.name}`)
   }
 
+  // The team is saved once createTeam resolves, so a failed refresh is only
+  // reported; it must not look like the creation failed.
+  const handleCreateTeam = async ({ name, workspaceId }) => {
+    await createTeam({ name, workspaceId })
+    try {
+      const fresh = await getDashboard()
+      if (!aliveRef.current) return
+      setData(fresh)
+      setToast(`Created ${name}`)
+    } catch {
+      if (aliveRef.current) setToast(`Created ${name}. Reload to see it.`)
+    }
+  }
+
   const workspaces = data?.workspaces ?? []
 
   const filtered = useMemo(() => {
@@ -200,12 +234,6 @@ export default function DashboardPage({
       w.boards.some(b => b.name.toLowerCase().includes(q)),
     )
   }, [workspaces, query])
-
-  const stats = useMemo(() => {
-    if (!data) return null
-    const s = data.stats
-    return { ...s, lastVisitedLabel: relativeTime(s.lastVisitedBoard?.at) }
-  }, [data])
 
   const firstName = (user?.name || 'there').split(' ')[0]
 
@@ -235,12 +263,17 @@ export default function DashboardPage({
 
           <MyRequests />
 
-          <div ref={statsRef}>
+          <div ref={statsRef} className="dsh-overview">
             <StatCards
-              stats={stats}
+              stats={data.stats}
               workspaces={workspaces}
               onOpenWorkspace={openWorkspace}
+            />
+            <RecentPanels
+              workspaces={workspaces}
               onOpenBoard={onOpenBoard}
+              onOpenTeam={onOpenTeam}
+              onCreateTeam={handleCreateTeam}
             />
           </div>
 
@@ -329,6 +362,15 @@ export default function DashboardPage({
         <CreateWorkspaceModal
           onSubmit={handleCreateWorkspace}
           onClose={() => setCreatingWorkspace(false)}
+        />
+      )}
+
+      {guide.isOpen && (
+        <GuideTour
+          steps={homeSteps(workspaces)}
+          doneLabel={workspaces.length === 0 ? 'Create a workspace' : 'Got it'}
+          onClose={guide.close}
+          onDone={workspaces.length === 0 ? () => setCreatingWorkspace(true) : undefined}
         />
       )}
 
