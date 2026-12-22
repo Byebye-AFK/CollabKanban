@@ -204,11 +204,6 @@ const Sidebar = forwardRef(function Sidebar({
       aria-hidden={collapsed || undefined}
       inert={collapsed ? '' : undefined}
     >
-      <div className="app-brand">
-        <span className="app-brand-mark" aria-hidden="true"><i /><i /><i /></span>
-        <span className="app-brand-name">CollabKanban</span>
-      </div>
-
       <div className="app-sidebar-scroll">
         <div className="app-nav-list">
           {top.map(item => (

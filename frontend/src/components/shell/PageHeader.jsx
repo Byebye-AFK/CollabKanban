@@ -3,8 +3,9 @@ import { Chevron } from './icons'
 
 /**
  * The thin bar across the top of the main panel: breadcrumb, and a
- * slot on the right for the page's own controls. The sidebar has its
- * own arrow toggle (see SidebarToggle).
+ * slot on the right for the page's own controls. Its left padding leaves
+ * room for the fixed CollabKanban logo that toggles the sidebar (see
+ * SidebarLogo), so the breadcrumb is never covered.
  *
  * @param {Array<string|{label: string, onClick?: Function}>} crumbs
  *   the trail, last item being the current page

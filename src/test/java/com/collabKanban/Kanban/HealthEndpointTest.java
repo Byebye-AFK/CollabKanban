@@ -51,6 +51,17 @@ class HealthEndpointTest {
         assertThat(call("HEAD", "/actuator/health").statusCode()).isEqualTo(200);
     }
 
+    // Pingers are often configured with a trailing slash or a probe group;
+    // those must not get the sign-in 401 either.
+    @Test
+    void trailingSlashAndProbeGroupsArePublic() throws Exception {
+        for (String path : new String[]{"/actuator/health/", "/actuator/health/liveness", "/actuator/health/readiness"}) {
+            HttpResponse<String> response = call("GET", path);
+            assertThat(response.statusCode()).as(path).isEqualTo(200);
+            assertThat(response.body()).as(path).contains("\"status\":\"UP\"");
+        }
+    }
+
     @Test
     void otherActuatorEndpointsAreNotExposed() throws Exception {
         for (String path : new String[]{"/actuator/env", "/actuator/beans", "/actuator/info", "/actuator"}) {
