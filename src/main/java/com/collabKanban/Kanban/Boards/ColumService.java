@@ -61,7 +61,9 @@ public class ColumService {
         colum.setPosition(req.getPosition() != null ? req.getPosition() : nextPosition(board));
 
         // Map the saved entity: the id only exists after save.
-        return BoardMapper.toColumResponse(columRepo.save(colum));
+        ColumResponse response = BoardMapper.toColumResponse(columRepo.save(colum));
+        events.publishEvent(new BoardChangedEvent(board.getBoardId(), "cards"));
+        return response;
     }
 
     private long nextPosition(Board board) {
@@ -102,6 +104,12 @@ public class ColumService {
     public ColumResponse deleteColum(Long id) {
         Colum column = requireColumn(id);
         access.requireBoardEditor(column.getBoard());
+        // The board row is locked before the cards go, as every change that touches many whiteboard tasks does (see
+        // WhiteboardService): the cards' tasks return to waiting, and a push must not pick a column being deleted.
+        boardRepo.lockBoard(column.getBoard().getBoardId());
+        // Then the column, before its cards are read: a card being added to it either lands first and is deleted
+        // with the rest, or finds the column gone.
+        columRepo.lockForDelete(id);
 
         ColumResponse response = new ColumResponse();
         response.setColumnId(column.getColumnId());
@@ -110,6 +118,7 @@ public class ColumService {
         response.setType(column.getType());
 
         columRepo.delete(column);
+        events.publishEvent(new BoardChangedEvent(column.getBoard().getBoardId(), "cards"));
         return response;
     }
 

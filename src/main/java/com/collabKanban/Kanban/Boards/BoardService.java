@@ -165,6 +165,8 @@ public class BoardService {
         Board board = boardRepo.findById(boardId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Board not found"));
         access.requireCanDeleteBoard(board);
+        // Before the columns and cards are read, so nothing can be pushed onto the board once they are.
+        boardRepo.lockBoard(boardId);
 
         BoardResponse response = toResponse(board, access.currentUser());
         deleteBoardUnchecked(board);
@@ -178,6 +180,9 @@ public class BoardService {
      */
     @Transactional
     public void deleteBoardUnchecked(Board board) {
+        // First lock taken, in the order whiteboard writes use (board, task, column); otherwise deleting the
+        // board's tasks and a push onto it could each wait for the other.
+        boardRepo.lockBoard(board.getBoardId());
         detach(board);
         boardRepo.delete(board);
         boardRepo.flush();

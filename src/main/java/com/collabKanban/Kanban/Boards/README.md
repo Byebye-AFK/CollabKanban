@@ -25,7 +25,8 @@ column. Both of those links cascade fully, with orphan removal.
   - `createBoard(CreateBoardReq)` (`@Transactional`).
   - `deleteBoard(Long boardId)` (`@Transactional`): `requireCanDeleteBoard`,
     then `deleteBoardUnchecked`: unlink the board from its team and workspace
-    and delete it. Columns and cards cascade. Flushed before return.
+    and delete it. Columns and cards cascade, and the database removes the
+    board's whiteboard tasks. The board row is locked first. Flushed before return.
     `deleteBoardUnchecked(Board)` is also used by team and workspace deletion.
   - `findBoards(Long boardId)` (`@Transactional(readOnly = true)`): load or
     404, `requireBoardReader`, then `toResponse`.
@@ -99,7 +100,11 @@ column. Both of those links cascade fully, with orphan removal.
 - `deleteColum` deletes the column, and cascade plus orphan removal delete its
   cards.
 - Removing a `Board` cascades to its columns and from them to their cards.
-- This package publishes no events and sends no WebSocket broadcasts.
+- Creating or deleting a column publishes `BoardChangedEvent(boardId, "cards")`
+  (column type and Kanban mode publish their own), which
+  `BoardChangeBroadcaster` sends to `/topic/board/{boardId}` after commit.
+- `deleteColum` locks the board row and then the column row before reading its
+  cards; their whiteboard tasks return to waiting.
 
 ## Verification
 - Unit tests (Mockito, no Spring context): `src/test/java/com/collabKanban/Kanban/Boards/`.

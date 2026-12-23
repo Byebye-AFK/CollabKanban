@@ -8,9 +8,9 @@ serves the React frontend on `http://localhost:5173` from
 
 Requests are authenticated with a stateless JWT bearer token, issued by
 `/user/login` or by the Google OAuth2 success redirect. All writes go over
-REST. A card move is also broadcast after commit to `/topic/board/{boardId}`
-over the receive-only STOMP endpoint `/ws`, which uses an in-memory simple
-broker.
+REST. Changes to cards, columns and the whiteboard are also announced after
+commit on `/topic/board/{boardId}` over the receive-only STOMP endpoint `/ws`,
+which uses an in-memory simple broker.
 
 ```
 React SPA ──REST + Bearer JWT──▶ Controllers ─▶ Services ─▶ JPA repos ─▶ PostgreSQL
@@ -54,16 +54,17 @@ React SPA ──REST + Bearer JWT──▶ Controllers ─▶ Services ─▶ JP
   - optimistic-lock failures to 409;
   - `EntityNotFoundException` to 404;
   - constraint violations to 409.
-- Only `Card` has optimistic locking. Moves carry an optional `version`, and a
-  stale one gets 409.
+- Card moves and edits and whiteboard task edits carry an optional `version`,
+  and a stale one gets 409.
 - Columns and cards are returned sorted by `position`.
 - Ownership cascades `Workspace` → `Board` → `Colum` → `Card`.
 
 ## Global Side Effects
 - PostgreSQL: all reads and writes, and schema auto-update on startup.
 - STOMP: after commit, a card move broadcasts the full `CardResponse`,
-  including `version`, to `/topic/board/{boardId}`. The broker keeps no
-  history, so clients refetch after a reconnect.
+  including `version`, to `/topic/board/{boardId}`; other card and column
+  changes send `{"change":"cards"}` and whiteboard changes
+  `{"change":"whiteboard"}`. The broker keeps no history, so clients refetch after a reconnect.
 - Google OAuth2: on first login a `Users` row is created with the Google
   display name. On the first Google login to an account made by password
   signup, its password and earlier tokens stop working. The browser is then redirected to

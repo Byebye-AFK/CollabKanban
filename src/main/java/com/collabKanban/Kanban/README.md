@@ -22,6 +22,8 @@ request/response types, error mapping, security and STOMP messaging.
     services and `BoardMapper`. `/board/**`, `/column/**`.
   - [`Card`](./Card/README.md): the `Card` entity with `@Version`, card CRUD
     and move, and the after-commit STOMP broadcast. `/card/**`.
+  - [`Whiteboard`](./Whiteboard/README.md): a board's shared task list and push-to-card.
+    `/board/{boardId}/whiteboard`, `/whiteboard/**`.
   - [`DTO`](./DTO/README.md): request bodies.
   - [`Response`](./Response/README.md): response shapes (Workspace → Board →
     Column → Card nesting).
@@ -63,8 +65,11 @@ request/response types, error mapping, security and STOMP messaging.
 - Ownership cascades: `Workspace` → `Board` → `Colum` → `Card`, all
   `cascade=ALL`. The board → column and column → card links also have
   `orphanRemoval=true`. Deleting a workspace removes everything under it.
-- Only `Card` has optimistic locking. A move returns 409 when the client's
-  `version` is stale, or when two moves overlap on the server.
+  Whiteboard tasks are not mapped as associations: the database removes them
+  with their board and clears their card when it is deleted.
+- `Card` and `WhiteboardItem` (like `Team` and `Workspace`) have optimistic
+  locking. A card move or edit returns 409 when the client's `version` is
+  stale, or when two overlap on the server.
 - Controllers return 200 with the body. Every failure is a
   `ResponseStatusException` (400/401/403/404/409) thrown by a service.
 
@@ -97,6 +102,9 @@ request/response types, error mapping, security and STOMP messaging.
 
 - `V4__verified_email.sql` adds `users.email_verified` (true for existing accounts without a password, which only
   Google sign-in creates) and `users.token_version` (0 for existing accounts).
+
+- `V6__whiteboard.sql` adds `whiteboard_item` and widens `card.description` to
+  `text` with a 2000-character check. Release the backend before the frontend.
 
 ## Releasing per-team roles
 V2 is a one-way data migration: workspace OWNER/ADMIN become MANAGER (the first

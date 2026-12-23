@@ -5,7 +5,8 @@ Receive-only STOMP over a native WebSocket. The broker is Spring's in-memory
 simple broker, with no external relay. The server publishes; clients only
 subscribe. Live board updates are sent from
 [`../Card/README.md`](../Card/README.md) (`CardMoveBroadcaster`), not from
-this package. All writes go over REST.
+this package, and `{"change": …}` hints from `Boards/BoardChangeBroadcaster`
+(cards, columns, whiteboard). All writes go over REST.
 
 ## Interface
 - `WebSocketConfig.registerStompEndpoints`: STOMP endpoint `/ws`, no SockJS,

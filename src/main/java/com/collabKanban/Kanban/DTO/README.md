@@ -13,6 +13,7 @@ validation annotations. Each service validates the fields it needs and answers
 | `TeamRoleReq` | `TeamRole role` | `PUT /team/{teamId}/members/{userId}/role` |
 | `CreateBoardReq` | `String name`, `Long workspaceId`, `Long position`, `Long teamId` (optional) | `POST /board/create` |
 | `CreateCardReq` | `String title` (declared `public`), `String description`, `Long columnId`, `Long assignedTo`, `Long position` | `POST /card/create` |
+| `UpdateCardReq` | `String title`, `String description`, `Long assignedTo` (an explicit null unassigns), `Long version` | `PATCH /card/{cardId}` |
 | `CreateColumReq` | `String name`, `Long boardId`, `Long position` | `POST /column/create` |
 | `CreateTeamReq` | `String teamName`, `Long workSpaceId` (package-private fields) | `POST /team/add` |
 | `CreateUserReq` | `String name`, `String email`, `String password` | `POST /user/add`, and as the response of signup and delete with `password: null` |

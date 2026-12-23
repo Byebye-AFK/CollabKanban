@@ -2,7 +2,7 @@
 
 ## Overview
 Cards: the `Card` JPA entity, its repository, and a service and controller
-under `/card` for creating, moving, reading and deleting cards. A move
+under `/card` for creating, editing, moving, reading and deleting cards. A move
 publishes a `CardMovedEvent`. After the transaction commits,
 `CardMoveBroadcaster` sends the updated card over STOMP to the board's topic.
 This is the live update the frontend's `useBoard` hook subscribes to.
@@ -13,9 +13,11 @@ This is the live update the frontend's `useBoard` hook subscribes to.
   - `POST /card/create`: body `CreateCardReq`, returns `CardResponse`.
   - `PUT /card/move/{cardId}`: body `MoveCardReq`
     (`targetColumnId`, `position`, optional `version`), returns `CardResponse`.
+  - `PATCH /card/{cardId}`: body `UpdateCardReq` (`title`, `description`,
+    `assignedTo`, `version`, all optional), returns `CardResponse`.
   - `GET /card/{id}`: returns `CardResponse`.
   - `DELETE /card/{id}`: returns the deleted card as `CardResponse`.
-- `CardService`: `createCard(CreateCardReq)`, `moveCard(Long, MoveCardReq)`,
+- `CardService`: `createCard(CreateCardReq)`, `updateCard(Long, UpdateCardReq)`, `moveCard(Long, MoveCardReq)`,
   `getCard(Long)`, `deleteCard(Long)`. Constructor-injected with `CardRepo`,
   `ColumRepo`, `UserRepo`, `WorkspaceAccess` and `ApplicationEventPublisher`.
 - `CardResponse` (built by the one private `toResponse(Card)` mapper):
@@ -40,19 +42,26 @@ This is the live update the frontend's `useBoard` hook subscribes to.
 ## Invariants
 - Permissions go through `WorkspaceAccess`, so they work the same on boards
   with and without a team:
-  - create, move and delete need `requireBoardEditor` on the card's board;
+  - create, edit, move and delete need `requireBoardEditor` on the card's board;
   - read needs `requireBoardReader`.
 - Errors: 400 bad input, 401/403 from `WorkspaceAccess`, 404 "Card not found"
-  / "Column not found" / "Assigned user not found", 409 stale version. Never 501.
+  / "Column not found", 409 stale version. Never 501.
 - `createCard` (`@Transactional`):
-  - 400 if the title is blank or `columnId` is missing.
+  - 400 if `columnId` is missing, or the title or description breaks
+    `TextRules`: a title is trimmed, 1 to 255 characters and one line; a
+    description is at most 2000, may hold newlines and tabs but no other
+    control characters, and is null when blank.
   - Locks the column row with `lockColumn` (404 if missing) before computing
     the position, so concurrent creates in the same column, including the
     first card of an empty column, are serialised.
   - Position is `req.position` when sent; otherwise 1000 for an empty column,
     or the current highest position + 1000.
-  - `assignedTo` is optional (404 if it names an unknown user). `assignedBy`
-    is never set.
+  - `assignedTo` is optional (400 if that person is unknown or cannot read the
+    board). `assignedBy` is never set.
+- `updateCard` (`@Transactional`): an absent field is left as it is (a null
+  title or description too); `"assignedTo": null` unassigns and
+  `"description": ""` clears. Same text and assignee rules as create, and the
+  same version check as a move.
 - `moveCard` (`@Transactional`):
   - 400 if `targetColumnId` or `position` is missing; 404 for a missing card,
     checked before the card is used.
@@ -76,8 +85,10 @@ This is the live update the frontend's `useBoard` hook subscribes to.
   is never sent.
 
 ## Side Effects
-- `createCard` inserts a row, `moveCard` updates one, and `deleteCard` deletes
-  one.
+- `createCard` inserts a row, `updateCard` and `moveCard` update one, and
+  `deleteCard` deletes one.
+- Create, edit and delete publish `BoardChangedEvent(boardId, "cards")`, sent
+  after commit by `Boards/BoardChangeBroadcaster`.
 - `moveCard` publishes `CardMovedEvent(boardId, res)` with the complete
   response.
 - `CardMoveBroadcaster` calls

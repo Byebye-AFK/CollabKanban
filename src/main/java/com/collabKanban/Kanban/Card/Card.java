@@ -26,6 +26,7 @@ public class Card {
     public Users assignedTo;
 
     public String title;
+    @Column(columnDefinition = "text")
     public String description;
 
     public Long position;
