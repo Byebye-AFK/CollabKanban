@@ -2,10 +2,12 @@ package com.collabKanban.Kanban.Card;
 
 import com.collabKanban.Kanban.Access.AccessPolicy;
 import com.collabKanban.Kanban.Boards.Board;
+import com.collabKanban.Kanban.Boards.BoardChangedEvent;
 import com.collabKanban.Kanban.Boards.Colum;
 import com.collabKanban.Kanban.Boards.ColumRepo;
 import com.collabKanban.Kanban.DTO.CreateCardReq;
 import com.collabKanban.Kanban.DTO.MoveCardReq;
+import com.collabKanban.Kanban.DTO.UpdateCardReq;
 import com.collabKanban.Kanban.Response.CardResponse;
 import com.collabKanban.Kanban.UserSpace.UserRepo;
 import com.collabKanban.Kanban.UserSpace.Users;
@@ -19,7 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Objects;
 
 /**
- * Cards: create, move, read, delete.
+ * Cards: create, edit, move, read, delete.
  *
  * Every failure is a ResponseStatusException (400 / 403 / 404 / 409), so the
  * controller can always answer 200 with the body. Permission checks go
@@ -53,9 +55,8 @@ public class CardService {
     // ── Create ───────────────────────────────────────────────
     @Transactional
     public CardResponse createCard(CreateCardReq req) {
-        if (req == null || req.getTitle() == null || req.getTitle().isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Give the card a title");
-        }
+        String title = requireTitle(req == null ? null : req.getTitle());
+        String description = TextRules.description(req.getDescription());
         if (req.getColumnId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pick a column for the card");
         }
@@ -70,13 +71,15 @@ public class CardService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Column not found"));
 
         Card card = new Card();
-        card.setTitle(req.getTitle().trim());
-        card.setDescription(req.getDescription());
+        card.setTitle(title);
+        card.setDescription(description);
         card.setAssignedTo(findAssignee(req.getAssignedTo(), column.getBoard()));
         card.setColum(column);
         card.setPosition(req.getPosition() != null ? req.getPosition() : nextPosition(column));
 
-        return toResponse(cardRepo.save(card));
+        CardResponse res = toResponse(cardRepo.save(card));
+        publishCardsChanged(column.getBoard());
+        return res;
     }
 
     private Long nextPosition(Colum column) {
@@ -103,6 +106,36 @@ public class CardService {
         return assignee;
     }
 
+    // ── Edit ─────────────────────────────────────────────────
+    @Transactional
+    public CardResponse updateCard(Long cardId, UpdateCardReq req) {
+        if (req == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Say what to change");
+        }
+        Card card = requireCard(cardId);
+        Board board = card.getColum().getBoard();
+        access.requireBoardEditor(board);
+        requireCurrentVersion(card, req.getVersion());
+
+        if (req.getTitle() != null) {
+            card.setTitle(requireTitle(req.getTitle()));
+        }
+        if (req.getDescription() != null) {
+            card.setDescription(TextRules.description(req.getDescription()));
+        }
+        if (req.isAssigneeSent()) {
+            card.setAssignedTo(findAssignee(req.getAssignedTo(), board));
+        }
+        // Flush now so the response carries the incremented @Version.
+        Long before = card.getVersion();
+        CardResponse res = toResponse(cardRepo.saveAndFlush(card));
+        // An edit that changes nothing sends no message, so it cannot be repeated to make everyone reload.
+        if (!Objects.equals(before, res.getVersion())) {
+            publishCardsChanged(board);
+        }
+        return res;
+    }
+
     // ── Move ─────────────────────────────────────────────────
     @Transactional
     public CardResponse moveCard(Long cardId, MoveCardReq req) {
@@ -114,10 +147,7 @@ public class CardService {
         Board board = card.getColum().getBoard();
         access.requireBoardEditor(board);
 
-        // The client echoes the version it last saw; a different one means its copy is stale.
-        if (req.getVersion() != null && !Objects.equals(req.getVersion(), card.getVersion())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, STALE_CARD_MESSAGE);
-        }
+        requireCurrentVersion(card, req.getVersion());
 
         Colum target = columRepo.findById(req.getTargetColumnId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Column not found"));
@@ -149,16 +179,38 @@ public class CardService {
         access.requireBoardEditor(card.getColum().getBoard());
         CardResponse res = toResponse(card);
         cardRepo.delete(card);
+        publishCardsChanged(card.getColum().getBoard());
         return res;
     }
 
     // ── Helpers ──────────────────────────────────────────────
     private Card requireCard(Long cardId) {
         Card card = cardId == null ? null : cardRepo.findByCardId(cardId);
-        if (card == null) {
+        // No column: it was deleted, cards and all, between reading the card and reading its column.
+        if (card == null || card.getColum() == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Card not found");
+        }
+        // The same answer for a card on a board the caller cannot read, so ids cannot be probed.
+        if (!policy.canReadBoard(access.currentUser(), card.getColum().getBoard())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Card not found");
         }
         return card;
+    }
+
+    private static String requireTitle(String title) {
+        return TextRules.title(title, "Give the card a title",
+                "Card titles can be up to " + TextRules.MAX_TITLE + " characters");
+    }
+
+    // The client echoes the version it last saw; a different one means its copy is stale.
+    private static void requireCurrentVersion(Card card, Long version) {
+        if (version != null && !Objects.equals(version, card.getVersion())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, STALE_CARD_MESSAGE);
+        }
+    }
+
+    private void publishCardsChanged(Board board) {
+        events.publishEvent(new BoardChangedEvent(board.getBoardId(), "cards"));
     }
 
     /** The one Card → CardResponse mapping, used by every response and broadcast. */

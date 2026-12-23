@@ -2,10 +2,12 @@ package com.collabKanban.Kanban.Card;
 
 import com.collabKanban.Kanban.Access.AccessPolicy;
 import com.collabKanban.Kanban.Boards.Board;
+import com.collabKanban.Kanban.Boards.BoardChangedEvent;
 import com.collabKanban.Kanban.Boards.Colum;
 import com.collabKanban.Kanban.Boards.ColumRepo;
 import com.collabKanban.Kanban.DTO.CreateCardReq;
 import com.collabKanban.Kanban.DTO.MoveCardReq;
+import com.collabKanban.Kanban.DTO.UpdateCardReq;
 import com.collabKanban.Kanban.Response.CardResponse;
 import com.collabKanban.Kanban.UserSpace.UserRepo;
 import com.collabKanban.Kanban.UserSpace.Users;
@@ -26,7 +28,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -46,6 +50,10 @@ class CardServiceTest {
     @BeforeEach
     void setUp() {
         service = new CardService(cardRepo, columRepo, userRepo, access, policy, events);
+        // Callers can read the board unless a test says otherwise.
+        Users caller = new Users();
+        lenient().when(access.currentUser()).thenReturn(caller);
+        lenient().when(policy.canReadBoard(same(caller), any())).thenReturn(true);
     }
 
     // ── Fixtures ─────────────────────────────────────────────
@@ -351,6 +359,41 @@ class CardServiceTest {
 
         assertEquals(HttpStatus.NOT_FOUND, statusOf(ex));
         verify(cardRepo, never()).lockColumn(any());
+    }
+
+    // ── Edit ─────────────────────────────────────────────────
+    @Test
+    void editWithStaleVersionIs409AndAnnouncesNothing() {
+        when(cardRepo.findByCardId(100L)).thenReturn(card(100L, column(10L, board(1L)), 3L));
+        UpdateCardReq req = new UpdateCardReq();
+        req.setTitle("New");
+        req.setVersion(2L);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.updateCard(100L, req));
+
+        assertEquals(HttpStatus.CONFLICT, statusOf(ex));
+        verify(cardRepo, never()).saveAndFlush(any());
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    void editWithoutAssigneeKeepsIt() {
+        Card card = card(100L, column(10L, board(1L)), 0L);
+        card.setAssignedTo(assignee());
+        when(cardRepo.findByCardId(100L)).thenReturn(card);
+        when(cardRepo.saveAndFlush(card)).thenAnswer(call -> {
+            card.setVersion(1L); // as Hibernate does when something changed
+            return card;
+        });
+        UpdateCardReq req = new UpdateCardReq();
+        req.setTitle("  New  ");
+
+        CardResponse res = service.updateCard(100L, req);
+
+        assertEquals("New", res.getTitle());
+        assertEquals("Details", res.getDescription());
+        assertEquals(7L, res.getAssignedTo());
+        verify(events).publishEvent(new BoardChangedEvent(1L, "cards"));
     }
 
     // ── Delete ───────────────────────────────────────────────

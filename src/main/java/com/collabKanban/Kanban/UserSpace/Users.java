@@ -35,7 +35,12 @@ public class Users {
 
     /** The picture's URL path on this API, or null. Not a getter, so it is never treated as a property. */
     public String avatarPath() {
-        return avatarToken == null ? null : "/avatars/" + avatarToken;
+        return avatarPath(avatarToken);
+    }
+
+    /** The same path for a query that selects only the token. */
+    public static String avatarPath(UUID token) {
+        return token == null ? null : "/avatars/" + token;
     }
 
     /** True once a Google sign-in proved that the person owns the email. Password signup proves nothing. */

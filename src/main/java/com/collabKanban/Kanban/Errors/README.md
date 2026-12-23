@@ -23,6 +23,13 @@ Two more handlers cover the profile picture upload:
 `MaxUploadSizeExceededException` is a 413 "That picture is too large. The
 limit is 2 MB.", and any other `MultipartException` a 400.
 
+`BodyLimitFilter` refuses bodies over 1 MB before they are parsed: 413 when the
+length is declared, 400 when it is only found out while reading. Multipart
+uploads keep their own limit.
+
+A row lock not had within 3 seconds (`lock_timeout`, set on every pooled
+connection in `application.properties`) is a 409 "please try again".
+
 ## Invariants
 - There is deliberately no catch-all `Exception`/`Throwable` handler. Any other
   exception falls through to Spring's default error handling, which answers 500
