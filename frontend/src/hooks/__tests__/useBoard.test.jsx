@@ -8,6 +8,9 @@ vi.mock('../../api/boardApi', () => ({
   moveCard: vi.fn(),
   deleteCard: vi.fn(),
   deleteColumn: vi.fn(),
+  updateCard: vi.fn(),
+  setColumnType: vi.fn(),
+  setKanbanMode: vi.fn(),
 }))
 
 vi.mock('../../api/socket', () => ({
@@ -17,8 +20,9 @@ vi.mock('../../api/socket', () => ({
 }))
 
 import { useBoard } from '../useBoard'
-import { getBoard, moveCard as apiMoveCard } from '../../api/boardApi'
+import { getBoard, createCard, moveCard as apiMoveCard, updateCard } from '../../api/boardApi'
 import { subscribeToBoard, subscribeToConnection } from '../../api/socket'
+import * as boardApi from '../../api/boardApi'
 
 /** Board with one card in Todo and an empty Doing column. */
 const boardFixture = () => ({
@@ -243,5 +247,206 @@ describe('board socket', () => {
     })
 
     expect(result.current.isLive).toBe(true)
+  })
+})
+
+const deferred = () => {
+  let resolve
+  const promise = new Promise(res => { resolve = res })
+  return { promise, resolve }
+}
+
+/** A live broadcast, as the socket delivers one. */
+async function broadcast() {
+  await act(async () => {
+    subscribeToBoard.mock.calls[0][1].onMessage({ change: 'cards' })
+  })
+}
+
+async function renderLiveBoard(onChange) {
+  const result = await renderLoadedBoard()
+  act(() => { result.current.connectBoardSocket(1, onChange) })
+  return result
+}
+
+const titles = result => result.current.board.columns.flatMap(c => c.cards).map(c => c.title)
+
+const withNewCard = () => {
+  const fixture = boardFixture()
+  fixture.columns[0].cards.push({ cardId: 101, title: 'New', position: 2000 })
+  return fixture
+}
+
+describe('live refetches and our own writes', () => {
+  test('the same subscription tells the whiteboard', async () => {
+    const onChange = vi.fn()
+    await renderLiveBoard(onChange)
+
+    await broadcast()
+
+    expect(onChange).toHaveBeenCalledWith(1)
+    expect(subscribeToBoard).toHaveBeenCalledTimes(1)
+  })
+
+  test('a refetch shows no loading state and a failed one keeps the board', async () => {
+    const result = await renderLiveBoard()
+    getBoard.mockRejectedValue(new Error('offline'))
+
+    await broadcast()
+
+    expect(result.current.loading).toBe(false)
+    expect(result.current.error).toBeNull()
+    expect(titles(result)).toEqual(['Card A'])
+  })
+
+  test('drops an older answer that arrives after a newer one', async () => {
+    const result = await renderLiveBoard()
+    const slow = deferred()
+    getBoard.mockReturnValueOnce(slow.promise).mockResolvedValueOnce(withNewCard())
+
+    await broadcast()
+    await broadcast()
+    await act(async () => slow.resolve(boardFixture()))
+
+    expect(titles(result)).toEqual(['Card A', 'New'])
+  })
+
+  test('a new card is never shown twice or lost while it is being saved', async () => {
+    const result = await renderLiveBoard()
+    const answer = deferred()
+    createCard.mockReturnValue(answer.promise)
+    let pending
+    act(() => { pending = result.current.addCard({ columnId: 10, title: 'New' }) })
+
+    // Our own broadcast can beat the response; the server already has the card.
+    getBoard.mockResolvedValue(withNewCard())
+    await broadcast()
+    expect(titles(result)).toEqual(['Card A', 'New'])
+
+    getBoard.mockClear()
+    await act(async () => {
+      answer.resolve({ cardId: 101, title: 'New', position: 2000 })
+      await pending
+    })
+    expect(titles(result)).toEqual(['Card A', 'New'])
+    expect(getBoard).toHaveBeenCalledTimes(1)
+  })
+
+  test('a refetch asked before a write was answered is asked again', async () => {
+    const result = await renderLiveBoard()
+    const stale = deferred()
+    getBoard.mockReturnValueOnce(stale.promise).mockResolvedValue(withNewCard())
+    createCard.mockResolvedValue({ cardId: 101, title: 'New', position: 2000 })
+
+    await broadcast()
+    await act(() => result.current.addCard({ columnId: 10, title: 'New' }))
+    await act(async () => stale.resolve(boardFixture()))
+
+    expect(titles(result)).toEqual(['Card A', 'New'])
+  })
+})
+
+describe('editCard', () => {
+  test('sends the changes and shows the saved card', async () => {
+    const result = await renderLoadedBoard()
+    updateCard.mockResolvedValue({ cardId: 100, title: 'Renamed', position: 1000, version: 2 })
+
+    await act(() => result.current.editCard(100, { title: 'Renamed', version: 1 }))
+
+    expect(updateCard).toHaveBeenCalledWith(100, { title: 'Renamed', version: 1 })
+    expect(titles(result)).toEqual(['Renamed'])
+  })
+
+  test('refetches on a conflict and rejects', async () => {
+    const result = await renderLoadedBoard()
+    updateCard.mockRejectedValue(Object.assign(new Error('stale'), { status: 409 }))
+    getBoard.mockClear()
+
+    await act(async () => {
+      await expect(result.current.editCard(100, { version: 1 })).rejects.toThrow('stale')
+    })
+
+    expect(getBoard).toHaveBeenCalledWith(1)
+  })
+})
+
+const otherBoard = () => ({ boardId: 2, name: 'Beta', columns: [] })
+const byId = id => Promise.resolve(id === 2 ? otherBoard() : boardFixture())
+const failLater = () => {
+  let reject
+  const promise = new Promise((_, rej) => { reject = rej })
+  return { promise, reject: (status) => reject(Object.assign(new Error('refused'), { status })) }
+}
+
+describe('a board that is no longer the current one', () => {
+  test('a late background reload does not bring it back', async () => {
+    getBoard.mockImplementation(byId)
+    const result = await renderLoadedBoard()
+    await act(() => result.current.loadBoard(2))
+    getBoard.mockClear()
+
+    await act(() => result.current.loadBoard(1, { silent: true }))
+
+    expect(getBoard).not.toHaveBeenCalled()
+    expect(result.current.board.name).toBe('Beta')
+  })
+
+  test('a late background reload does not strand the next board on loading', async () => {
+    const result = await renderLoadedBoard()
+    const beta = deferred()
+    getBoard.mockImplementation(id => (id === 2 ? beta.promise : byId(id)))
+    let pending
+    act(() => { pending = result.current.loadBoard(2) })
+
+    await act(() => result.current.loadBoard(1, { silent: true }))
+    await act(async () => { beta.resolve(otherBoard()); await pending })
+
+    expect(result.current.loading).toBe(false)
+    expect(result.current.board.name).toBe('Beta')
+  })
+
+  test.each([
+    ['moveCard', apiMoveCard, r => r.moveCard(100, 10, 20, 0)],
+    ['deleteCard', 'deleteCard', r => r.deleteCard(100, 10)],
+    ['deleteColumn', 'deleteColumn', r => r.deleteColumn(10)],
+    ['changeColumnType', 'setColumnType', r => r.changeColumnType(10, 'DONE')],
+    ['setKanbanMode', 'setKanbanMode', r => r.setKanbanMode(true)],
+  ])('a failed %s does not restore it over the next board', async (_, api, run) => {
+    getBoard.mockImplementation(byId)
+    const result = await renderLoadedBoard()
+    const answer = failLater()
+    const send = typeof api === 'string' ? boardApi[api] : api
+    send.mockReturnValue(answer.promise)
+    let pending
+    act(() => { pending = run(result.current).catch(() => {}) })
+    await act(() => result.current.loadBoard(2))
+
+    await act(async () => { answer.reject(409); await pending })
+
+    expect(result.current.board.name).toBe('Beta')
+  })
+
+  test('a failed write on the same board restores, then fetches what others changed', async () => {
+    const result = await renderLoadedBoard()
+    boardApi.deleteCard.mockRejectedValue(new Error('boom'))
+    getBoard.mockResolvedValue(withNewCard())
+
+    await act(async () => {
+      await expect(result.current.deleteCard(100, 10)).rejects.toThrow('boom')
+    })
+
+    expect(titles(result)).toEqual(['Card A', 'New'])
+  })
+
+  test('the reload after a refused move shows no loading state', async () => {
+    const result = await renderLoadedBoard()
+    apiMoveCard.mockRejectedValue(Object.assign(new Error('stale'), { status: 409 }))
+    getBoard.mockReturnValue(new Promise(() => {}))
+
+    await act(async () => {
+      await expect(result.current.moveCard(100, 10, 20, 0)).rejects.toThrow()
+    })
+
+    expect(result.current.loading).toBe(false)
   })
 })

@@ -132,3 +132,14 @@ export async function moveCard(cardId, targetColumnId, position, version) {
 export async function deleteCard(cardId) {
   return request(`/card/${cardId}`, { method: 'DELETE' })
 }
+
+/**
+ * PATCH /card/{cardId}
+ * Changes a card. Only the fields sent are changed; `assignedTo: null`
+ * unassigns and `description: ''` clears. 409 when `version` is stale.
+ * @param {number} cardId
+ * @param {{ title?: string, description?: string, assignedTo?: number|null, version: number }} changes
+ */
+export async function updateCard(cardId, changes) {
+  return request(`/card/${cardId}`, { method: 'PATCH', body: JSON.stringify(changes) })
+}

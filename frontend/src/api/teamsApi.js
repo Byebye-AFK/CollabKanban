@@ -158,6 +158,18 @@ export function withTeamMembers(workspace, teamId, people = []) {
   }
 }
 
+/**
+ * Who a card on a team's board can be given to: the team's members and the
+ * workspace's managers, each once, by name.
+ */
+export function assignablePeople(team, workspace) {
+  const byId = new Map()
+  for (const person of [...(team?.members ?? []), ...(workspace?.managers ?? [])]) {
+    if (person.userId != null && !byId.has(person.userId)) byId.set(person.userId, person)
+  }
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
 // ── Creating teams ───────────────────────────────────────────
 // POST /team/add takes `{teamName, workSpaceId}` (the server's
 // spelling) and makes the caller the team's first Team Leader. Only

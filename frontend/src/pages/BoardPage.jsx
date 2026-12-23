@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useBoard } from '../hooks/useBoard'
+import { useWhiteboard } from '../hooks/useWhiteboard'
+import Whiteboard from '../components/Whiteboard'
 import { useBoardTeam } from '../hooks/useBoardTeam'
 import AppShell from '../components/shell/AppShell'
 import PageHeader from '../components/shell/PageHeader'
@@ -14,6 +16,7 @@ import { useGuide } from '../hooks/useGuide'
 import KanbanModeToggle from '../components/board/KanbanModeToggle'
 import AddTeamMembersModal from '../components/teams/AddTeamMembersModal'
 import { deleteBoard } from '../api/boardApi'
+import { assignablePeople } from '../api/teamsApi'
 import ShareDialog from '../components/invites/ShareDialog'
 import { canEditBoard, canManageBoard, canShareBoard, REASONS } from '../api/capabilities'
 import { getCachedWorkspaces, forgetBoard, forgetVisit } from '../api/dashboardApi'
@@ -55,7 +58,7 @@ export default function BoardPage({
   onNavigate,
 }) {
   const {
-    board,
+    board: loadedBoard,
     loading,
     error,
     isLive,
@@ -67,9 +70,15 @@ export default function BoardPage({
     moveCard,
     deleteCard,
     deleteColumn,
+    editCard,
     changeColumnType,
     setKanbanMode,
   } = useBoard()
+  // Switching boards leaves the last one loaded until the next answers. It is
+  // never shown or acted on, so what is named here is what an action hits.
+  const board = loadedBoard && String(loadedBoard.boardId) === String(boardId) ? loadedBoard : null
+  const whiteboard = useWhiteboard(boardId)
+  const refreshWhiteboard = whiteboard.refresh
 
   // The board only carries its team's id; the team itself comes from the
   // workspace the board was opened in.
@@ -88,23 +97,30 @@ export default function BoardPage({
   useEffect(() => {
     if (!boardId) return undefined
     loadBoard(boardId)
-    connectBoardSocket(boardId)
+    connectBoardSocket(boardId, refreshWhiteboard)
     setHiddenIds(getHidden(boardId))
+    // Dialogs opened for the last board do not carry over.
+    setSharing(false)
+    setAddingPeople(false)
+    setCreateColumnOpen(false)
     return () => disconnectBoardSocket()
-  }, [boardId, loadBoard, connectBoardSocket, disconnectBoardSocket])
+  }, [boardId, loadBoard, connectBoardSocket, disconnectBoardSocket, refreshWhiteboard])
+
+  const reloadBoard = useCallback(() => loadBoard(boardId, { silent: true }), [loadBoard, boardId])
+  const people = useMemo(() => assignablePeople(team, workspace), [team, workspace])
 
   // The Kanban limits follow the team size, which only the server counts,
   // so a bigger team means reloading the board for its new limits.
   const addMembers = useCallback(async (userIds, role) => {
     const result = await addTeamMembers(userIds, role)
-    if (result?.added?.length > 0) loadBoard(boardId)
+    if (result?.added?.length > 0) loadBoard(boardId, { silent: true })
     return result
   }, [addTeamMembers, loadBoard, boardId])
 
   // The modal collects a name and type; the hook wants the board it belongs to.
   const handleAddColumn = useCallback(
-    (name, type) => addColumn(board?.boardId ?? boardId, name, type),
-    [addColumn, board, boardId]
+    (name, type) => addColumn(board.boardId, name, type),
+    [addColumn, board]
   )
 
   const handleChangeColumnType = useCallback(async (columnId, type) => {
@@ -159,7 +175,8 @@ export default function BoardPage({
   // The guide shows how to move a card, so it waits for a saved card on
   // screen with another column to move it to, and for dialogs to close.
   const isDialogOpen = sharing || addingPeople || createColumnOpen
-  const canShowMove = canEdit && !query && !isDialogOpen && columns.length > 1
+  // It also waits to know whether there is a whiteboard to show first.
+  const canShowMove = canEdit && whiteboard.settled && !query && !isDialogOpen && columns.length > 1
     && columns.some(c => (c.cards ?? []).some(card => !card._isOptimistic))
   const guide = useGuide('board', user, canShowMove)
   const navigate = id => (id === 'guide' && canShowMove ? guide.open() : leave(id))
@@ -202,6 +219,7 @@ export default function BoardPage({
     if (!board) return null
     return (
       <KanbanBoard
+        key={`stage-${boardId}`}
         board={board}
         columns={columns}
         hiddenColumns={hidden}
@@ -217,6 +235,9 @@ export default function BoardPage({
         onChangeColumnType={handleChangeColumnType}
         onShowColumn={toggleColumn}
         onMoveCard={moveCard}
+        onEditCard={whiteboard.available ? editCard : undefined}
+        onReloadBoard={reloadBoard}
+        people={people}
         readOnly={!canEdit}
       />
     )
@@ -300,7 +321,7 @@ export default function BoardPage({
         {matchLabel && <span className="app-meta">{matchLabel}</span>}
 
         <div className="app-toolbar-right">
-          <button className="ui-iconbtn" onClick={() => loadBoard(boardId)} aria-label="Refresh" title="Refresh">
+          <button className="ui-iconbtn" onClick={() => { loadBoard(boardId); refreshWhiteboard() }} aria-label="Refresh" title="Refresh">
             <RefreshIcon size={15} />
           </button>
           {board && canEdit && (
@@ -327,6 +348,16 @@ export default function BoardPage({
         </div>
       </div>
 
+      {board && whiteboard.available && (
+        <Whiteboard
+          key={boardId}
+          boardId={boardId}
+          whiteboard={whiteboard}
+          canEdit={canEdit}
+          onPushed={reloadBoard}
+        />
+      )}
+
       {body}
 
       {sharing && canShare && (
@@ -341,7 +372,7 @@ export default function BoardPage({
         />
       )}
 
-      {guide.isOpen && canShowMove && <GuideTour steps={boardSteps()} onClose={guide.close} />}
+      {guide.isOpen && canShowMove && <GuideTour steps={boardSteps({ whiteboard: canEdit && whiteboard.available })} onClose={guide.close} />}
 
       {(notice || toast) && <div className="ui-toast" role="status">{notice || toast}</div>}
     </AppShell>

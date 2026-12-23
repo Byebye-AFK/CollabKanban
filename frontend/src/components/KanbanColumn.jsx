@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react'
 import TaskCard from './TaskCard'
-import CreateCardModal from './CreateCardModal'
+import CardModal from './CardModal'
 import { StatusIcon, MoreIcon, PlusIcon, EyeOffIcon, TrashIcon, WarnIcon, CheckIcon } from './shell/icons'
 import { statusOf, cardKey, COLUMN_TYPES } from '../api/boardStatus'
 import { useDismiss } from '../hooks/useDismiss'
@@ -89,6 +89,8 @@ export default function KanbanColumn({
   onMoveCard,
   onDragStart,
   onDragEnd,
+  onOpenCard,
+  people,
   readOnly = false,
 }) {
   const [hoverSlot, setHoverSlot] = useState(null)
@@ -275,6 +277,7 @@ export default function KanbanColumn({
                     showDescription={showDescription}
                     readOnly={readOnly}
                     onDelete={onDeleteCard}
+                    onOpen={onOpenCard}
                     onDragStart={onDragStart}
                     onDragEnd={onDragEnd}
                   />
@@ -302,7 +305,8 @@ export default function KanbanColumn({
       </section>
 
       {!readOnly && showAddCard && (
-        <CreateCardModal
+        <CardModal
+          people={people}
           columnId={column.columnId}
           columnName={column.name}
           status={status}
