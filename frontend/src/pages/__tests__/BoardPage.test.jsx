@@ -1,9 +1,10 @@
 import React from 'react'
 import { describe, test, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 
 const state = { board: null }
 const noop = () => {}
+const loads = vi.fn()
 
 vi.mock('../../hooks/useBoard', () => ({
   useBoard: () => ({
@@ -11,7 +12,7 @@ vi.mock('../../hooks/useBoard', () => ({
     loading: false,
     error: null,
     isLive: true,
-    loadBoard: noop,
+    loadBoard: loads,
     connectBoardSocket: noop,
     disconnectBoardSocket: noop,
     addColumn: noop,
@@ -19,12 +20,21 @@ vi.mock('../../hooks/useBoard', () => ({
     moveCard: noop,
     deleteCard: noop,
     deleteColumn: noop,
+    editCard: noop,
     changeColumnType: noop,
     setKanbanMode: noop,
   }),
 }))
 
+// An older backend unless a test says otherwise: no whiteboard.
+vi.mock('../../api/whiteboardApi', async importOriginal => ({
+  ...await importOriginal(),
+  getWhiteboard: vi.fn(),
+}))
+
 import BoardPage from '../BoardPage'
+import { getWhiteboard } from '../../api/whiteboardApi'
+import { setGuideSeen } from '../../api/guideApi'
 
 const sara = { userId: 11, name: 'Sara Nolan', email: 'sara@example.com' }
 
@@ -53,7 +63,13 @@ const renderPage = (flags, caps) => {
   return render(<BoardPage boardId={5} boardName="Sprint" workspace={workspace(caps)} user={{ name: 'x' }} />)
 }
 
-beforeEach(() => { state.board = null })
+beforeEach(() => {
+  state.board = null
+  // Unanswered, so tests that are not about it see no late updates.
+  getWhiteboard.mockReset().mockReturnValue(new Promise(() => {}))
+})
+
+const olderBackend = () => getWhiteboard.mockRejectedValue(Object.assign(new Error('Not found'), { status: 404 }))
 
 describe('BoardPage permissions', () => {
   test('an editor sees edit controls and no View only badge', () => {
@@ -128,6 +144,8 @@ describe('BoardPage sharing', () => {
 })
 
 describe('BoardPage guide', () => {
+  beforeEach(() => { olderBackend() })
+
   const twoColumns = { canEdit: true, columns: [
     { columnId: 1, name: 'Ready', type: 'TODO', position: 1, cards: [{ cardId: 100, title: 'Docs', position: 0 }] },
     { columnId: 2, name: 'Done', type: 'DONE', position: 2, cards: [] },
@@ -140,24 +158,99 @@ describe('BoardPage guide', () => {
   test('shows how to move a card once, on the first board with somewhere to move it', async () => {
     const { default: userEvent } = await import('@testing-library/user-event')
     const { unmount } = show(twoColumns, 'g1@x.io')
-    expect(screen.getByRole('dialog', { name: 'Move a card' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Move a card' })).toBeInTheDocument()
     expect(screen.getByTestId('guide-drag')).toHaveTextContent('Docs')
     await userEvent.click(screen.getByRole('button', { name: 'Got it' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     unmount()
     show(twoColumns, 'g1@x.io')
+    await act(async () => {})
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  test('waits when there is no second column, no saved card, or no permission', () => {
+  test('starts with the whiteboard for an editor who has one', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event')
+    getWhiteboard.mockResolvedValue({ items: [], limit: 200 })
+    show(twoColumns, 'g3@x.io')
+    expect(await screen.findByRole('dialog', { name: 'Put everything on the whiteboard' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByRole('dialog', { name: 'Move a card' })).toBeInTheDocument()
+  })
+
+  test('someone who has seen the board guide is not shown the new step', async () => {
+    getWhiteboard.mockResolvedValue({ items: [], limit: 200 })
+    setGuideSeen({ email: 'g4@x.io' }, 'board')
+    show(twoColumns, 'g4@x.io')
+    expect(await screen.findByRole('region', { name: 'Whiteboard' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test('waits when there is no second column, no saved card, or no permission', async () => {
     const { unmount } = show({ canEdit: true }, 'g2@x.io')
+    await act(async () => {})
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     unmount()
     const saving = { ...twoColumns, columns: twoColumns.columns.map(c => ({ ...c, cards: c.cards.map(x => ({ ...x, _isOptimistic: true })) })) }
     const second = show(saving, 'g2@x.io')
+    await act(async () => {})
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     second.unmount()
     show({ ...twoColumns, canEdit: false }, 'g2@x.io')
+    await act(async () => {})
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('BoardPage whiteboard', () => {
+  test('an older backend shows no whiteboard, no error and no card editing', async () => {
+    olderBackend()
+    renderPage({ canEdit: true })
+    await act(async () => {})
+
+    expect(screen.queryByRole('region', { name: 'Whiteboard' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(document.querySelector('.brd-card')).not.toHaveAttribute('tabindex')
+  })
+
+  test('is shown above a board with no columns, and cards can be opened', async () => {
+    getWhiteboard.mockResolvedValue({ items: [], limit: 200 })
+    const empty = renderPage({ canEdit: true, columns: [] })
+    expect(await screen.findByRole('region', { name: 'Whiteboard' })).toBeInTheDocument()
+    expect(screen.getByText('This board is empty')).toBeInTheDocument()
+    empty.unmount()
+
+    renderPage({ canEdit: true })
+    await screen.findByRole('region', { name: 'Whiteboard' })
+    expect(document.querySelector('.brd-card')).toHaveAttribute('tabindex', '0')
+  })
+})
+
+describe('BoardPage and a board that is not its own', () => {
+  test('nothing of another board is shown or offered', () => {
+    state.board = board({ canEdit: true, canManage: true, canShare: true })
+    render(<BoardPage boardId={6} boardName="Beta" workspace={workspace()} user={{ name: 'x' }} />)
+
+    expect(screen.queryByText('Sprint')).not.toBeInTheDocument()
+    expect(screen.queryByText('Docs')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^(Delete|Column)$/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Invite to team/ })).not.toBeInTheDocument()
+    expect(screen.getAllByText('Beta').length).toBeGreaterThan(0)
+  })
+
+  test('the reload after adding people is a background one', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event')
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) })))
+    const ws = workspace({ canManageTeam: true })
+    ws.people = [sara, { userId: 12, name: 'Dan Kite', email: 'dan@example.com' }]
+    state.board = board({ canEdit: true })
+    render(<BoardPage boardId={5} workspace={ws} user={{ name: 'x' }} />)
+    loads.mockClear()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add people' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /Dan Kite/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Add 1 member' }))
+
+    expect(loads).toHaveBeenCalledWith(5, { silent: true })
+    vi.unstubAllGlobals()
   })
 })

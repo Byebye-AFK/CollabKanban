@@ -35,10 +35,17 @@ export function homeSteps(workspaces = []) {
 
 export const MOVABLE_CARD = '.brd-col .brd-card[draggable="true"]'
 
-/** The board's part: moving a card. */
-export function boardSteps() {
+const WHITEBOARD_STEP = {
+  target: '[data-guide="whiteboard"]',
+  title: 'Put everything on the whiteboard',
+  body: 'Type what needs doing, one task per line. When a task is ready, push it to To do.',
+}
+
+/** The board's part: the whiteboard, for someone who can edit it, then moving a card. */
+export function boardSteps({ whiteboard = false } = {}) {
   const isTouch = window.matchMedia?.('(pointer: coarse)').matches
   return [
+    ...(whiteboard ? [WHITEBOARD_STEP] : []),
     {
       target: MOVABLE_CARD,
       demo: 'drag',

@@ -55,6 +55,7 @@ export default function TaskCard({
   landed = false,
   showDescription = true,
   onDelete,
+  onOpen,
   onDragStart,
   onDragEnd,
   readOnly = false,
@@ -88,6 +89,20 @@ export default function TaskCard({
     onDragEnd?.()
   }
 
+  // A card still being saved has no id to edit yet.
+  const canOpen = Boolean(onOpen) && !card._isOptimistic
+
+  const handleClick = (e) => {
+    if (canOpen && !e.target.closest('button')) onOpen(card.cardId)
+  }
+
+  const handleKeyDown = (e) => {
+    // Only the card itself, so Enter on its delete button still deletes.
+    if (!canOpen || e.key !== 'Enter' || e.target !== e.currentTarget) return
+    e.preventDefault()
+    onOpen(card.cardId)
+  }
+
   const handleDeleteClick = (e) => {
     e.stopPropagation()
     if (confirmDelete) {
@@ -114,6 +129,13 @@ export default function TaskCard({
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
       onMouseLeave={() => setConfirmDelete(false)}
+      {...(canOpen && {
+        tabIndex: 0,
+        role: 'group',
+        'aria-label': `${cardKey} ${card.title}. Press Enter to open.`,
+        onClick: handleClick,
+        onKeyDown: handleKeyDown,
+      })}
     >
       <div className="brd-card-top">
         <span className="brd-card-key">{cardKey}</span>

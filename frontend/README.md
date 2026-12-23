@@ -17,7 +17,8 @@ main.jsx ─► App (view switch, no router)
               └─ api/          REST clients ──► http://localhost:8080
                                socket.js   ──► ws://localhost:8080/ws  (/topic/board/{boardId}, receive-only)
                                localStorage (jwt_token, kanban_user, kanban_recent, kanban_starred,
-                                             kanban_hidden_columns, kanban_board_display)
+                                             kanban_hidden_columns, kanban_board_display,
+                                             kanban_whiteboard_folded)
 ```
 
 ## Local Interface & Invariants

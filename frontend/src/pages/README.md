@@ -15,13 +15,13 @@ stay thin: data comes from `src/api/*` and `src/hooks/*`, and the arranging
 | `BoardsPage` / `StarredPage` | Thin configurations of `BoardLibraryPage` |
 | `BoardLibraryPage` | Shared board list (grouped/flat, search, sort, stars) |
 | `TeamsPage` | Team list, create team, add team members |
-| `BoardPage` | One Kanban board with views, hidden columns, Display options and live updates |
+| `BoardPage` | One Kanban board with views, hidden columns, Display options, the whiteboard, card editing and live updates |
 
 ## Interface
 
 All pages are default exports.
 
-- `LandingPage({ onOpenBoard, onLogin })`: both callbacks are wired to the "Get started" and "Sign in" buttons. Local, non-exported helpers: `Brand`, `DrawIcon`, `PreviewCard`, `TravellingCard`, `BoardPreview`, plus the constants `HEADLINE`, `WORD_STAGGER_MS`, `FEATURES`, `PREVIEW` [LandingPage.jsx:LandingPage]
+- `LandingPage({ onOpenBoard, onLogin })`: both callbacks are wired to the "Get started" and "Sign in" buttons. Local, non-exported helpers: `Brand`, `PreviewCard`, `TravellingCard`, `BoardPreview`, plus the constants `HEADLINE`, `WORD_STAGGER_MS`, `FEATURES`, `PREVIEW` [LandingPage.jsx:LandingPage]
 - `DashboardPage({ user, onOpenBoard, onNavigate, initialSection = null, onSectionShown, animateGreeting = false, onGreeted })` [DashboardPage.jsx:DashboardPage]
   - Module constants: `SECTION_LABEL` (`dashboard`/`graph`/`workspaces`), `OTHER_PAGES = ['boards', 'starred', 'teams']`, `SECTION_SCROLL_GAP = 12`, `COPIED_RESET_MS = 1600`, `TOAST_MS = 2200`. Local helper: `greeting(date)` [DashboardPage.jsx:SECTION_LABEL]
 - `BoardLibraryPage({ onOpenBoard, onNavigate, railId, title, toolbarTitle, flatLabel, searchPlaceholder, searchLabel, emptyMessage, selectBoards = boards => boards })`: `selectBoards(allBoards, starredIds)` chooses which boards to show [BoardLibraryPage.jsx:BoardLibraryPage]
@@ -53,7 +53,8 @@ All pages are default exports.
 - **Greeting animation is fixed at mount.** `animateGreeting` is captured once in `useState`, and `onGreeted()` fires once on mount [DashboardPage.jsx:shouldAnimateGreeting]
 - **Honest invite toast.** "Invite link copied" is shown only when `copyInvite()` resolves `true` [DashboardPage.jsx:copyInvite]
 - **Board column pipeline order.** `partitionColumns(allColumns, hiddenIds)` runs first, then `filterColumnsByView(shown, view)`, then empty columns are dropped unless `display.showEmptyColumns` is set. The match count is computed over **all** columns [BoardPage.jsx:columns, BoardPage.jsx:matchLabel]
-- **Board lifecycle.** When `boardId` changes, `BoardPage` calls `loadBoard(boardId)` and `connectBoardSocket(boardId)` and re-reads `getHidden(boardId)`. Cleanup calls `disconnectBoardSocket()` [BoardPage.jsx:useEffect]
+- **Only its own board.** A loaded board whose `boardId` is not the page's is neither shown nor acted on [BoardPage.jsx:board]
+- **Board lifecycle.** When `boardId` changes, `BoardPage` calls `loadBoard(boardId)` and `connectBoardSocket(boardId, whiteboard.refresh)`, so one socket subscription refetches both and re-reads `getHidden(boardId)`. Cleanup calls `disconnectBoardSocket()` [BoardPage.jsx:useEffect]
 - **Offline indicator.** An "Offline" status is shown only when `!isLive` [BoardPage.jsx:brd-live-off]
 - **Board team management.** "Add people" is offered only when `canManage` from `useBoardTeam(workspace, board?.teamId)` is true [BoardPage.jsx:BoardMembers]
 - **Board title fallback order:** `board.name` → `boardName` prop → `` `Board ${boardId}` `` → `'Board'` [BoardPage.jsx:title]
@@ -63,7 +64,7 @@ All pages are default exports.
 - **Network (through api/hooks, never directly):**
   - `getDashboard()` on mount in `DashboardPage`, `BoardLibraryPage` and `TeamsPage`. `TeamsPage` also calls it again after a successful add or create [TeamsPage.jsx:load]
   - `addTeamMembers(team.id, userIds)` and `createTeam({ name, workspaceId })` [TeamsPage.jsx:handleAddMembers, TeamsPage.jsx:handleCreateTeam]
-  - Board REST calls and the STOMP subscription through `useBoard()`: `loadBoard`, `connectBoardSocket`, `addColumn`, `addCard`, `moveCard`, `deleteCard`, `deleteColumn` [BoardPage.jsx:useBoard]. Team member adds go through `useBoardTeam().addMembers` [BoardPage.jsx:useBoardTeam]
+  - Board REST calls and the STOMP subscription through `useBoard()`: `loadBoard`, `connectBoardSocket`, `addColumn`, `addCard`, `moveCard`, `deleteCard`, `deleteColumn`, `editCard` [BoardPage.jsx:useBoard]. The whiteboard goes through `useWhiteboard(boardId)`; it and card editing are offered only once it has loaded (an older backend has neither) [BoardPage.jsx:useWhiteboard]. Team member adds go through `useBoardTeam().addMembers` [BoardPage.jsx:useBoardTeam]
 - **localStorage (through api modules):**
   - Stars: `getStarred` / `toggleStar` [BoardLibraryPage.jsx:starredIds]
   - Recents: `getRecent` [BoardLibraryPage.jsx:allBoards]

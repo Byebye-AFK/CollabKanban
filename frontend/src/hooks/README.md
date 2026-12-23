@@ -5,7 +5,7 @@
 Custom React hooks shared by the CollabKanban frontend pages and components.
 `useBoard` holds the state of one open board: it loads the board over REST,
 applies optimistic writes, and refetches when the STOMP socket reports a
-change. `useBoardTeam` works out a board's team from data the workspace
+change. `useWhiteboard` holds that board's shared task list. `useBoardTeam` works out a board's team from data the workspace
 payload already holds. The other hooks handle UI behavior: dismissing
 popovers, rail navigation for the library pages, scroll-spy for dashboard
 sections, and a text "decrypt" animation.
@@ -16,10 +16,13 @@ The hooks stay thin. REST, socket, and derivation logic lives in
 ## Interface
 
 - `useBoard()` [useBoard.js:useBoard] takes no arguments. It returns
-  `{ board, loading, error, isLive, loadBoard, connectBoardSocket, disconnectBoardSocket, addColumn, addCard, moveCard, deleteCard, deleteColumn }`.
-  - `loadBoard(boardId)` [useBoard.js:loadBoard] fetches the board and stores
-    it with columns and cards sorted by `position`.
-  - `connectBoardSocket(boardId)` / `disconnectBoardSocket()`
+  `{ board, loading, error, isLive, loadBoard, connectBoardSocket, disconnectBoardSocket, addColumn, addCard, moveCard, deleteCard, deleteColumn, editCard, changeColumnType, setKanbanMode }`.
+  - `loadBoard(boardId, { silent })` [useBoard.js:loadBoard] fetches the board,
+    stores it with columns and cards sorted by `position` and resolves to it.
+    A silent load shows no loading state and keeps the board if it fails.
+  - `editCard(cardId, changes)` [useBoard.js:editCard] sends
+    `PATCH /card/{id}` and merges the saved card in; on a 409 it refetches.
+  - `connectBoardSocket(boardId, onChange)` / `disconnectBoardSocket()`
     [useBoard.js:connectBoardSocket, disconnectBoardSocket] subscribe to and
     unsubscribe from the live updates for one board.
   - `addColumn(boardId, name)` [useBoard.js:addColumn],
@@ -30,6 +33,13 @@ The hooks stay thin. REST, socket, and derivation logic lives in
     [useBoard.js:deleteCard], and `deleteColumn(columnId)`
     [useBoard.js:deleteColumn] all return Promises that reject with the API
     error after the optimistic change has been rolled back.
+- `useWhiteboard(boardId)` [useWhiteboard.js:useWhiteboard] returns
+  `{ items, available, settled, pushing, refresh, add, update, remove, push, clearFinished }`.
+  `available` is false until a load works, so an older backend has no
+  whiteboard. It opens no socket: the page passes `refresh` as the `onChange`
+  of `connectBoardSocket`. Late answers for another board, and answers asked
+  before something newer, are dropped. Every write is followed by a refetch,
+  and `push` sends a task only once while in flight.
 - `useBoardTeam(workspace, teamId)` [useBoardTeam.js:useBoardTeam] returns
   `{ team, canManage, addMembers }`. `addMembers(userIds)` resolves to
   `{ added: number[], failed: { userId, message }[] }`, the shape that
@@ -83,8 +93,14 @@ The hooks stay thin. REST, socket, and derivation logic lives in
   gets `Math.floor` of the midpoint. New columns get the highest column
   position plus `1000`. [useBoard.js:moveCard, addColumn]
 - **The socket only receives.** Writes always go over REST. A broadcast, or a
-  resync after a reconnect, triggers a full `loadBoard` rather than merging
-  the change into local state. A successful move does not refetch.
+  resync after a reconnect, triggers a full silent `loadBoard` rather than
+  merging the change into local state. A successful move does not refetch.
+- **Refetches never fight our own writes.** A board fetched while a write is
+  in flight, or asked before one was answered, is set aside and fetched again,
+  so an optimistic card is never doubled or lost. Older answers are dropped,
+  and a silent load for a board since left does nothing. A failed write is
+  undone only if the board is still current, then refetched.
+  [useBoard.js:loadBoard, write]
   [useBoard.js:connectBoardSocket, moveCard]
 - **Calling `connectBoardSocket` twice is safe.** If `boardId` is falsy or
   equals the board already subscribed, the call does nothing. Switching to a
@@ -133,6 +149,8 @@ The hooks stay thin. REST, socket, and derivation logic lives in
   - `deleteCard` calls `DELETE /card/{id}`.
 
   [useBoard.js:useBoard]
+- **Network (REST).** `useWhiteboard` goes through
+  [api/whiteboardApi.js](../api/whiteboardApi.js).
 - **Network (REST).** `addMembers` calls `addTeamMembers`, which sends one
   `POST /team/addMember` per user id.
   [useBoardTeam.js:addMembers, api/teamsApi.js:addTeamMembers]

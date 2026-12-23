@@ -19,6 +19,20 @@ or STOMP themselves for these concerns.
 
 ## Interface
 
+### `whiteboardApi.js`
+
+- `getWhiteboard(boardId)`, `addTasks(boardId, tasks)`, `updateTask(id, changes)`,
+  `deleteTask(id)`, `pushTask(id)`, `clearFinishedTasks(boardId)`: the
+  `/board/{id}/whiteboard` and `/whiteboard/{id}` routes. An older backend
+  answers 404. [whiteboardApi.js]
+- `parseTasks(text)` gives one name per non-empty line, without bullets,
+  numbers or checkboxes; `tasksProblem(names)` says why they cannot be sent
+  (over 100, or a name over 255 characters). [whiteboardApi.js:parseTasks]
+
+`boardPrefsApi` also remembers the whiteboard fold per board
+(`kanban_whiteboard_folded`; folded by default at 760px and narrower), and
+`teamsApi.assignablePeople(team, workspace)` lists who a card can be given to.
+
 ### `apiError.js`
 
 - `parseApiError(res)` is async. It reads the body of a failed `Response` and
@@ -72,6 +86,8 @@ the parsed JSON otherwise. [boardApi.js:request]
   with body `{targetColumnId, position}`, plus `version` when it is not null.
   The server answers 409 if that version is stale. [boardApi.js:moveCard]
 - `deleteCard(cardId)`: `DELETE /card/{cardId}`. [boardApi.js:deleteCard]
+- `updateCard(cardId, changes)`: `PATCH /card/{cardId}` with the changed
+  fields and `version`; `assignedTo: null` unassigns. [boardApi.js:updateCard]
 
 Some JSDoc comments in this file name other routes, such as
 `POST /boards/{boardId}/columns`, `PATCH /cards/{cardId}/move` and

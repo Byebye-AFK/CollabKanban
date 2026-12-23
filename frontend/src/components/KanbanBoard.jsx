@@ -1,12 +1,22 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import KanbanColumn from './KanbanColumn'
 import CreateColumnModal from './CreateColumnModal'
+import CardModal from './CardModal'
 import HiddenColumns from './board/HiddenColumns'
 import { BoardIcon, PlusIcon } from './shell/icons'
-import { kanbanUsage, kanbanWarning } from '../api/boardStatus'
+import { kanbanUsage, kanbanWarning, statusOf } from '../api/boardStatus'
 
 /** How long a dropped card keeps its "just landed" settle animation. */
 const LANDED_MS = 700
+
+/** A card and the column holding it, or null. */
+function findCard(board, cardId) {
+  for (const column of board?.columns ?? []) {
+    const card = (column.cards ?? []).find(c => c.cardId === cardId)
+    if (card) return { card, column }
+  }
+  return null
+}
 
 /**
  * KanbanBoard — the stage.
@@ -35,11 +45,22 @@ export default function KanbanBoard({
   onShowColumn,
   onChangeColumnType,
   onMoveCard,
+  onEditCard,
+  onReloadBoard,
+  people = [],
   readOnly = false,
 }) {
   const [drag, setDrag] = useState(null)
   const [landedCardId, setLandedCardId] = useState(null)
   const landTimer = useRef(null)
+
+  // The card open in the dialog, as it was when opened. The live copy is
+  // looked up on every render, so it may move columns while open.
+  const [opened, setOpened] = useState(null)
+  const openCard = useCallback((cardId) => {
+    const found = findCard(board, cardId)
+    if (found) setOpened(found)
+  }, [board])
 
   const handleDragStart = useCallback((cardId, columnId) => {
     setDrag({ cardId, columnId })
@@ -75,12 +96,29 @@ export default function KanbanBoard({
     [usage, board]
   )
 
+  const shown = opened && (findCard(board, opened.card.cardId) ?? opened)
+  const cardModal = shown && (
+    <CardModal
+      key={shown.card.cardId}
+      card={shown.card}
+      columnName={shown.column.name}
+      status={statusOf(shown.column)}
+      people={people}
+      readOnly={readOnly}
+      onSubmit={onEditCard}
+      onReload={async () => findCard(await onReloadBoard?.(), shown.card.cardId)?.card}
+      onClose={() => setOpened(null)}
+    />
+  )
+
   const createModal = !readOnly && createColumnOpen && (
     <CreateColumnModal onSubmit={onAddColumn} onClose={() => onCreateColumnOpen(false)} />
   )
 
-  if ((board?.columns ?? []).length === 0) {
-    return (
+  // The dialogs sit at the same place in both layouts, so one being typed in
+  // is not remounted when the last column goes or the first one arrives.
+  const stage = (board?.columns ?? []).length === 0
+    ? (
       <div className="ui-state brd-stage-empty">
         <span className="ui-state-icon"><BoardIcon size={18} /></span>
         <span className="ui-state-title">This board is empty</span>
@@ -95,12 +133,8 @@ export default function KanbanBoard({
             Create first column
           </button>
         )}
-        {createModal}
       </div>
-    )
-  }
-
-  return (
+    ) : (
     <div className="brd-stage">
       <div className="brd-columns">
         {columns.length === 0 && (
@@ -130,6 +164,8 @@ export default function KanbanBoard({
             readOnly={readOnly}
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
+            onOpenCard={onEditCard ? openCard : undefined}
+            people={people}
           />
         ))}
 
@@ -140,8 +176,14 @@ export default function KanbanBoard({
           warningFor={warningFor}
         />
       </div>
-
-      {createModal}
     </div>
+  )
+
+  return (
+    <>
+      {stage}
+      {createModal}
+      {cardModal}
+    </>
   )
 }
