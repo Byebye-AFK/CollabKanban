@@ -1,0 +1,288 @@
+/* ── Whiteboard canvas ───────────────────────────────────────── */
+/* Full screen, above the sidebar and below dialogs (.ui-overlay, 100). */
+.wb-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  overscroll-behavior: contain;
+  background: var(--bg-board);
+  color: var(--text-2);
+
+  /* Note colours: pale paper in the light theme, deep tints in the dark. */
+  --wb-yellow: #FFF3BF; --wb-yellow-edge: #E0B400;
+  --wb-blue:   #DBEAFE; --wb-blue-edge:   #3B82F6;
+  --wb-green:  #D9F7DF; --wb-green-edge:  #2EA56C;
+  --wb-pink:   #FCE1EE; --wb-pink-edge:   #DB4C8C;
+  --wb-purple: #ECE3FD; --wb-purple-edge: #8B5CF6;
+  --wb-gray:   #EDEDF0; --wb-gray-edge:   #8E8E96;
+}
+[data-theme='dark'] .wb-screen {
+  --wb-yellow: #3A3000; --wb-yellow-edge: #FFD60A;
+  --wb-blue:   #06264A; --wb-blue-edge:   #0A84FF;
+  --wb-green:  #07301A; --wb-green-edge:  #30D158;
+  --wb-pink:   #3D0F27; --wb-pink-edge:   #FF6AA9;
+  --wb-purple: #24124A; --wb-purple-edge: #A78BFA;
+  --wb-gray:   #1F1F21; --wb-gray-edge:   #86868B;
+}
+.c-yellow { --wb-fill: var(--wb-yellow); --wb-edge: var(--wb-yellow-edge); }
+.c-blue   { --wb-fill: var(--wb-blue);   --wb-edge: var(--wb-blue-edge); }
+.c-green  { --wb-fill: var(--wb-green);  --wb-edge: var(--wb-green-edge); }
+.c-pink   { --wb-fill: var(--wb-pink);   --wb-edge: var(--wb-pink-edge); }
+.c-purple { --wb-fill: var(--wb-purple); --wb-edge: var(--wb-purple-edge); }
+.c-gray   { --wb-fill: var(--wb-gray);   --wb-edge: var(--wb-gray-edge); }
+
+.wb-head,
+.wb-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--bg-surface);
+}
+.wb-head { min-height: 44px; }
+.wb-toolbar { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.wb-title { color: var(--text-1); font-size: var(--fs-14); font-weight: 600; }
+.wb-head-actions { display: flex; gap: 6px; margin-left: auto; }
+.wb-tools { display: flex; flex-wrap: wrap; gap: 4px; }
+.wb-count { color: var(--text-3); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+
+/* ── The surface ── */
+.wb-area { position: relative; flex: 1; min-height: 0; }
+.wb-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  overflow: clip;
+  background-image: radial-gradient(var(--dot-grid) 1.5px, transparent 1.5px);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.wb-stage:active { cursor: grabbing; }
+.wb-stage.is-tool-note, .wb-stage.is-tool-text, .wb-stage.is-tool-box, .wb-stage.is-tool-arrow { cursor: crosshair; }
+.wb-stage:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: -2px; }
+.wb-world { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.wb-obj { position: absolute; border-radius: var(--radius-md); }
+.wb-obj.is-selected { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wb-obj:focus-visible { outline: 3px solid var(--accent-ring); outline-offset: 2px; }
+.wb-marquee { position: absolute; border: 1px solid var(--accent); background: var(--accent-halo); pointer-events: none; }
+
+/* ── Task tiles (240 x 96) ── */
+.wb-task {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: 6px 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card-hover);
+  line-height: 1.3;
+}
+.wb-task.is-waiting { border: 2px dashed var(--btn-line); padding: 5px 7px; }
+.wb-task.is-card { border-left: 4px solid var(--accent); padding-left: 5px; }
+.wb-task-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wb-task-name,
+.wb-task-desc { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wb-task-name { flex: 1; min-width: 0; color: var(--text-1); font-size: var(--fs-13); font-weight: 500; }
+.wb-task-name.is-done { color: var(--text-3); text-decoration: line-through; }
+.wb-task-desc { min-height: 1.3em; color: var(--text-3); font-size: var(--fs-12); }
+.wb-status { flex-shrink: 0; max-width: 100px; overflow: hidden; line-height: 18px; white-space: nowrap; text-overflow: ellipsis; }
+.wb-status.is-todo        { --wb-status: var(--status-todo); }
+.wb-status.is-progress    { --wb-status: var(--status-started); }
+.wb-status.is-done-status { --wb-status: var(--status-done); }
+.wb-status.is-todo,
+.wb-status.is-progress,
+.wb-status.is-done-status {
+  border: 1px solid var(--wb-status);
+  background: color-mix(in srgb, var(--wb-status) 16%, transparent);
+  color: var(--text-1);
+}
+.wb-actions { justify-content: flex-end; }
+.wb-actions .ui-btn { height: 24px; padding: 0 8px; font-size: var(--fs-12); }
+.wb-actions .ui-btn[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
+.wb-actions .ui-iconbtn { width: 24px; height: 24px; }
+.wb-by { display: inline-flex; margin-right: auto; }
+.wb-del:hover,
+.wb-del.is-confirming { color: var(--danger); background: var(--danger-soft); }
+
+/* Taps select while Select several is on, even where a button is. */
+.wb-stage.is-several .wb-task button { pointer-events: none; }
+
+/* ── Notes, text, boxes ── */
+.wb-shape { color: var(--text-1); font-size: var(--fs-14); line-height: 1.4; }
+.wb-shape.is-note { border: 1px solid var(--wb-edge); background: var(--wb-fill); box-shadow: var(--shadow-card-hover); }
+.wb-shape.is-box { border: 2px solid var(--wb-edge); background: color-mix(in srgb, var(--wb-fill) 45%, transparent); }
+.wb-shape.is-text { border: 1px dashed transparent; }
+.wb-shape.is-text:not(.c-gray) { background: var(--wb-fill); }
+.wb-shape.is-text:hover { border-color: var(--line-strong); }
+.wb-shape-text,
+.wb-shape-input {
+  width: 100%;
+  height: 100%;
+  padding: 8px 10px;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* A selected note that does not fit can be read by scrolling it. */
+.wb-shape.is-selected .wb-shape-text { overflow: auto; }
+.wb-shape.is-selected.is-long .wb-shape-text { touch-action: pan-y; }
+.wb-details-name { color: var(--text-1); font-size: var(--fs-16); font-weight: 600; overflow-wrap: anywhere; }
+.wb-details-text { color: var(--text-2); font-size: var(--fs-14); white-space: pre-wrap; overflow-wrap: anywhere; }
+.wb-shape-input {
+  border: 0;
+  overflow: auto;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.wb-editor { width: 100%; height: 100%; }
+.wb-editor-note {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 260px;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--fs-12);
+}
+.wb-handle {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--accent);
+  border-radius: 3px;
+  background: var(--bg-surface);
+}
+.wb-handle.is-nw { top: -7px; left: -7px; cursor: nwse-resize; }
+.wb-handle.is-ne { top: -7px; right: -7px; cursor: nesw-resize; }
+.wb-handle.is-sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
+.wb-handle.is-se { right: -7px; bottom: -7px; cursor: nwse-resize; }
+@media (pointer: coarse) {
+  .wb-handle::after { content: ''; position: absolute; inset: -12px; }
+}
+
+/* ── Arrows ── */
+.wb-arrows { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
+.wb-arrows marker path { fill: var(--text-3); }
+.wb-arrow { outline: none; cursor: pointer; }
+.wb-arrow-hit { stroke: transparent; stroke-width: 16; pointer-events: stroke; }
+.wb-arrow-line,
+.wb-arrow-draft { stroke: var(--text-3); stroke-width: 2; }
+.wb-arrow-draft { stroke-dasharray: 6 4; }
+.wb-arrow.is-selected .wb-arrow-line { stroke: var(--accent); stroke-width: 3; }
+.wb-arrow:focus-visible .wb-arrow-line { stroke: var(--accent); stroke-width: 5; }
+
+/* ── Over the surface ── */
+.wb-empty {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  width: min(360px, calc(100% - 32px));
+  transform: translate(-50%, -50%);
+  color: var(--text-3);
+  font-size: var(--fs-13);
+  text-align: center;
+  pointer-events: none;
+}
+.wb-top {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  left: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.wb-top > * { max-width: 100%; pointer-events: auto; }
+.wb-selection,
+.wb-zoom,
+.wb-add,
+.wb-hint {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-pop);
+}
+.wb-selection { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; padding: 6px 8px; }
+.wb-swatches { display: flex; gap: 4px; }
+.wb-swatch { width: 26px; height: 26px; border: 1px solid var(--wb-edge); border-radius: 50%; background: var(--wb-fill); }
+.wb-swatch[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wb-hint { padding: 6px 10px; font-size: var(--fs-12); }
+.wb-error { display: flex; align-items: center; gap: 8px; box-shadow: var(--shadow-pop); }
+.wb-dock {
+  position: absolute;
+  right: 8px;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: 8px;
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.wb-dock > * { pointer-events: auto; }
+.wb-add { display: flex; flex: 0 1 420px; flex-direction: column; gap: 6px; min-width: min(100%, 260px); padding: 6px; }
+.wb-add-row { display: flex; align-items: flex-start; gap: 8px; }
+.wb-add-input { flex: 1; min-width: 0; min-height: 32px; resize: none; }
+.wb-add-row .ui-btn { height: 32px; }
+.wb-zoom { display: flex; align-items: center; gap: 4px; margin-left: auto; padding: 4px; }
+.wb-zoom .ui-btn { min-width: 28px; }
+.wb-zoom-value { min-width: 4ch; font-size: var(--fs-12); font-variant-numeric: tabular-nums; text-align: center; }
+
+.wb-form {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 280px;
+  max-width: calc(100% - 16px);
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-pop);
+}
+.wb-form .ui-textarea { min-height: 56px; }
+.wb-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
+/* ── Card picker ── */
+.wb-picker { max-height: 40vh; overflow-y: auto; list-style: none; }
+.wb-picker label { display: flex; align-items: center; gap: 8px; padding: 6px 4px; font-size: var(--fs-13); }
+.wb-picker-title { flex: 1; min-width: 0; color: var(--text-1); overflow-wrap: anywhere; }
+.wb-picker-column { color: var(--text-3); font-size: var(--fs-12); }
+
+.wb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+
+/* iOS zooms the page into a field with smaller text than this. */
+@media (pointer: coarse) {
+  .wb-screen :is(input, textarea) { font-size: var(--fs-16); }
+}
+
+/* Phones: tighter, so the tools fit in two rows at 360px. */
+@media (max-width: 560px) {
+  .wb-head, .wb-toolbar { gap: 4px; padding: 4px 6px; }
+  .wb-toolbar .ui-btn { padding: 0 7px; }
+  .wb-toolbar svg { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-screen * { transition: none; animation: none; }
+}

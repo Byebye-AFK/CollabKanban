@@ -22,15 +22,18 @@ or STOMP themselves for these concerns.
 ### `whiteboardApi.js`
 
 - `getWhiteboard(boardId)`, `addTasks(boardId, tasks)`, `updateTask(id, changes)`,
-  `deleteTask(id)`, `pushTask(id)`, `clearFinishedTasks(boardId)`: the
-  `/board/{id}/whiteboard` and `/whiteboard/{id}` routes. An older backend
-  answers 404. [whiteboardApi.js]
+  `deleteTask(id)`, `pushTask(id)`, `clearFinishedTasks(boardId)`: the tasks, at
+  the `/board/{id}/whiteboard` and `/whiteboard/{id}` routes. [whiteboardApi.js]
+- `addCards(boardId, cards)`, `saveLayout(boardId, { items, shapes })`,
+  `createShapes`, `updateShape`, `deleteShape`, `createArrows`, `deleteArrow`,
+  `removeFromWhiteboard(boardId, { items, shapes, arrows })`:
+  the canvas. A server with no canvas answers the GET without `shapes`; an
+  older one still answers 404. [whiteboardApi.js]
 - `parseTasks(text)` gives one name per non-empty line, without bullets,
   numbers or checkboxes; `tasksProblem(names)` says why they cannot be sent
-  (over 100, or a name over 255 characters). [whiteboardApi.js:parseTasks]
+  (over 100, or a name over 255 characters). `cleanLine(text)` turns control
+  characters into single spaces. [whiteboardApi.js:parseTasks]
 
-`boardPrefsApi` also remembers the whiteboard fold per board
-(`kanban_whiteboard_folded`; folded by default at 760px and narrower), and
 `teamsApi.assignablePeople(team, workspace)` lists who a card can be given to.
 
 ### `apiError.js`

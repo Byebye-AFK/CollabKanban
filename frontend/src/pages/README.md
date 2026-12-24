@@ -15,7 +15,7 @@ stay thin: data comes from `src/api/*` and `src/hooks/*`, and the arranging
 | `BoardsPage` / `StarredPage` | Thin configurations of `BoardLibraryPage` |
 | `BoardLibraryPage` | Shared board list (grouped/flat, search, sort, stars) |
 | `TeamsPage` | Team list, create team, add team members |
-| `BoardPage` | One Kanban board with views, hidden columns, Display options, the whiteboard, card editing and live updates |
+| `BoardPage` | One Kanban board with views, hidden columns, Display options, the Whiteboard button and canvas, card editing and live updates |
 
 ## Interface
 
@@ -64,7 +64,7 @@ All pages are default exports.
 - **Network (through api/hooks, never directly):**
   - `getDashboard()` on mount in `DashboardPage`, `BoardLibraryPage` and `TeamsPage`. `TeamsPage` also calls it again after a successful add or create [TeamsPage.jsx:load]
   - `addTeamMembers(team.id, userIds)` and `createTeam({ name, workspaceId })` [TeamsPage.jsx:handleAddMembers, TeamsPage.jsx:handleCreateTeam]
-  - Board REST calls and the STOMP subscription through `useBoard()`: `loadBoard`, `connectBoardSocket`, `addColumn`, `addCard`, `moveCard`, `deleteCard`, `deleteColumn`, `editCard` [BoardPage.jsx:useBoard]. The whiteboard goes through `useWhiteboard(boardId)`; it and card editing are offered only once it has loaded (an older backend has neither) [BoardPage.jsx:useWhiteboard]. Team member adds go through `useBoardTeam().addMembers` [BoardPage.jsx:useBoardTeam]
+  - Board REST calls and the STOMP subscription through `useBoard()`: `loadBoard`, `connectBoardSocket`, `addColumn`, `addCard`, `moveCard`, `deleteCard`, `deleteColumn`, `editCard` [BoardPage.jsx:useBoard]. The whiteboard goes through `useWhiteboard(boardId)`. Card editing is offered once the server has answered with a whiteboard (`supported`), the Whiteboard button once it has a canvas (`available`); the button opens `BoardCanvas` full screen [BoardPage.jsx:useWhiteboard, BoardCanvas]. Team member adds go through `useBoardTeam().addMembers` [BoardPage.jsx:useBoardTeam]
 - **localStorage (through api modules):**
   - Stars: `getStarred` / `toggleStar` [BoardLibraryPage.jsx:starredIds]
   - Recents: `getRecent` [BoardLibraryPage.jsx:allBoards]

@@ -8,13 +8,26 @@ vi.mock('../../api/whiteboardApi', () => ({
   deleteTask: vi.fn(),
   pushTask: vi.fn(),
   clearFinishedTasks: vi.fn(),
+  addCards: vi.fn(),
+  saveLayout: vi.fn(),
+  createShapes: vi.fn(),
+  updateShape: vi.fn(),
+  deleteShape: vi.fn(),
+  createArrows: vi.fn(),
+  deleteArrow: vi.fn(),
+  removeFromWhiteboard: vi.fn(),
 }))
 
 import * as api from '../../api/whiteboardApi'
 import { useWhiteboard } from '../useWhiteboard'
 
 const item = (id, name = `Task ${id}`, extra = {}) => ({ id, name, card: null, version: 0, ...extra })
-const list = (...items) => ({ items, limit: 200 })
+const list = (...items) => ({ items, limit: 200, shapes: [], arrows: [], shapeLimit: 300, arrowLimit: 500 })
+const note = (id, extra = {}) => ({ id, kind: 'NOTE', x: 0, y: 0, width: 200, height: 160, text: '', color: 'YELLOW', version: 0, ...extra })
+const arrow = (id, from, to) => ({ id, from, to })
+const canvas = (extra) => ({ ...list(item(1, 'Task 1', { x: 0, y: 0 })), shapes: [note(5)], ...extra })
+const ITEM1 = { type: 'ITEM', id: 1 }
+const SHAPE5 = { type: 'SHAPE', id: 5 }
 const deferred = () => {
   let resolve, reject
   const promise = new Promise((res, rej) => { resolve = res; reject = rej })
@@ -144,5 +157,150 @@ describe('writes', () => {
     expect(names(result)).toEqual(['Renamed'])
     expect(api.updateTask).toHaveBeenCalledWith(1, { name: 'Renamed', version: 0 })
     expect(api.clearFinishedTasks).toHaveBeenCalledWith(1)
+  })
+})
+
+describe('the canvas', () => {
+  beforeEach(() => {
+    api.getWhiteboard.mockResolvedValue(canvas({ arrows: [arrow(9, ITEM1, SHAPE5)] }))
+  })
+  const at = result => [result.current.items[0].x, result.current.shapes[0].x]
+  const layout = { items: [{ id: 1, x: 100.4, y: 0 }], shapes: [{ id: 5, x: 50, y: 0, width: 200, height: 160 }] }
+
+  test('a server without shapes has no canvas, but the board still has a whiteboard', async () => {
+    api.getWhiteboard.mockResolvedValue({ items: [], limit: 200 })
+    const { result } = renderHook(() => useWhiteboard(1))
+    await waitFor(() => expect(result.current.settled).toBe(true))
+    expect(result.current.available).toBe(false)
+    expect(result.current.supported).toBe(true)
+  })
+
+  test('gives shapes, arrows and limits', async () => {
+    const { result } = await loaded()
+    expect(result.current.shapes).toHaveLength(1)
+    expect(result.current.arrows).toHaveLength(1)
+    expect([result.current.limit, result.current.shapeLimit, result.current.arrowLimit]).toEqual([200, 300, 500])
+  })
+
+  test('a move shows at once, is sent once in whole units, and survives a refetch in flight', async () => {
+    const { result } = await loaded()
+    const answer = deferred()
+    api.saveLayout.mockReturnValue(answer.promise)
+    let moving
+    await act(async () => { moving = result.current.move(layout) })
+    expect(at(result)).toEqual([100, 50])
+    expect(api.saveLayout).toHaveBeenCalledTimes(1)
+    expect(api.saveLayout.mock.calls[0][1].items).toEqual([{ id: 1, x: 100, y: 0 }])
+
+    await act(() => result.current.refresh())
+    expect(at(result)).toEqual([100, 50])
+
+    api.getWhiteboard.mockReturnValue(new Promise(() => {}))
+    await act(async () => { answer.resolve(null); await moving })
+    expect(at(result)).toEqual([100, 50])
+  })
+
+  test('an answer asked before the move was saved cannot move it back', async () => {
+    const { result } = await loaded()
+    const stale = deferred()
+    api.saveLayout.mockResolvedValue(null)
+    api.getWhiteboard.mockReturnValueOnce(stale.promise).mockReturnValue(new Promise(() => {}))
+    await act(async () => {
+      const refetch = result.current.refresh()
+      await result.current.move(layout)
+      stale.resolve(canvas())
+      await refetch
+    })
+    expect(at(result)).toEqual([100, 50])
+  })
+
+  test('a failed move snaps back and rejects', async () => {
+    const { result } = await loaded()
+    api.saveLayout.mockRejectedValue(new Error('No connection'))
+    await act(async () => { await expect(result.current.move(layout)).rejects.toThrow('No connection') })
+    expect(at(result)).toEqual([0, 0])
+  })
+
+  test('two moves of one thing are sent in order and the last one stays', async () => {
+    const { result } = await loaded()
+    const first = deferred()
+    api.saveLayout.mockReturnValueOnce(first.promise).mockResolvedValue(null)
+    let a, b
+    await act(async () => {
+      a = result.current.move({ items: [{ id: 1, x: 10, y: 0 }], shapes: [] })
+      b = result.current.move({ items: [{ id: 1, x: 20, y: 0 }], shapes: [] })
+    })
+    expect(api.saveLayout).toHaveBeenCalledTimes(1)
+    api.getWhiteboard.mockReturnValue(new Promise(() => {}))
+    await act(async () => { first.resolve(null); await Promise.all([a, b]) })
+    expect(api.saveLayout).toHaveBeenCalledTimes(2)
+    expect(result.current.items[0].x).toBe(20)
+  })
+
+  test('creating, changing and deleting shapes and arrows', async () => {
+    const { result } = await loaded()
+    api.getWhiteboard.mockReturnValue(new Promise(() => {}))
+    api.createShapes.mockResolvedValue({ shapes: [note(6)] })
+    api.updateShape.mockResolvedValue(note(5, { text: 'Hi', version: 1 }))
+    api.createArrows.mockResolvedValue({ arrows: [arrow(10, ITEM1, { type: 'SHAPE', id: 6 })] })
+    await act(() => result.current.addShapes([{ kind: 'NOTE' }]))
+    await act(() => result.current.updateShape(5, { text: 'Hi', version: 0 }))
+    await act(() => result.current.addArrows([{}]))
+    expect(result.current.shapes.map(s => [s.id, s.text])).toEqual([[5, 'Hi'], [6, '']])
+    expect(result.current.arrows.map(a => a.id)).toEqual([9, 10])
+
+    await act(() => result.current.removeArrow(10))
+    await act(() => result.current.removeShape(5))
+    expect(result.current.shapes.map(s => s.id)).toEqual([6])
+    expect(result.current.arrows).toEqual([])
+  })
+
+  test('a deleted task takes its arrows with it, and cards can be placed', async () => {
+    const { result } = await loaded()
+    api.getWhiteboard.mockReturnValue(new Promise(() => {}))
+    api.addCards.mockResolvedValue({ items: [item(2, 'Card', { card: { cardId: 4 } })] })
+    await act(() => result.current.addCards([{ cardId: 4, x: 0, y: 0 }]))
+    await act(() => result.current.remove(1))
+    expect(result.current.items.map(i => i.id)).toEqual([2])
+    expect(result.current.arrows).toEqual([])
+  })
+})
+
+describe('bulk removal and slow saves', () => {
+  beforeEach(() => {
+    api.getWhiteboard.mockResolvedValue(canvas({ arrows: [arrow(9, ITEM1, SHAPE5)] }))
+  })
+
+  test('removes in chunks of 1000 and fetches once', async () => {
+    const { result } = await loaded()
+    api.removeFromWhiteboard.mockResolvedValue(null)
+    api.getWhiteboard.mockClear().mockReturnValue(new Promise(() => {}))
+    const arrows = Array.from({ length: 1001 }, (_, i) => i + 100)
+    await act(() => result.current.removeMany({ items: [1], shapes: [], arrows }))
+
+    const sent = api.removeFromWhiteboard.mock.calls.map(([, gone]) => gone.items.length + gone.shapes.length + gone.arrows.length)
+    expect(sent).toEqual([1000, 2])
+    expect(api.getWhiteboard).toHaveBeenCalledTimes(1)
+    expect(result.current.items).toEqual([])
+    expect(result.current.arrows).toEqual([])
+  })
+
+  test('a hung layout save gives up, snaps back and lets the next one through', async () => {
+    const { result } = await loaded()
+    vi.useFakeTimers()
+    api.getWhiteboard.mockReturnValue(new Promise(() => {}))
+    api.saveLayout.mockReturnValueOnce(new Promise(() => {})).mockResolvedValue(null)
+    let first, second
+    await act(async () => {
+      first = result.current.move({ items: [{ id: 1, x: 10, y: 0 }], shapes: [] }).catch(err => err)
+      second = result.current.move({ items: [], shapes: [{ id: 5, x: 30, y: 0, width: 200, height: 160 }] })
+    })
+    await act(() => vi.advanceTimersByTimeAsync(20000))
+    await act(() => second)
+    expect((await first).message).toMatch(/took too long/)
+    expect(api.saveLayout.mock.calls[0][2].aborted).toBe(true)
+    expect(result.current.items[0].x).toBe(0)
+    expect(result.current.shapes[0].x).toBe(30)
+    vi.useRealTimers()
   })
 })

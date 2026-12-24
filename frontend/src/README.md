@@ -33,7 +33,7 @@ in `components/`.
 
 - [api](./api/README.md): REST, STOMP and localStorage boundary, plus pure derivation helpers.
 - [components](./components/README.md): Kanban board UI, dialogs, shell, library, dashboard and teams components.
-- [hooks](./hooks/README.md): `useBoard`, `useBoardTeam`, `useDecryptTree`, `useDismiss`, `useRailNavigate` and `useScrollSpy`.
+- [hooks](./hooks/README.md): `useBoard`, `useWhiteboard` and the canvas hooks, `useBoardTeam`, `useDecryptTree`, `useDismiss`, `useRailNavigate` and `useScrollSpy`.
 - [pages](./pages/README.md): the top-level pages `App` switches between.
 - `styles/`: plain CSS tokens and shared primitives (no contract; CSS only).
 - `test/setup.js`: Vitest setup file (test-only; no contract).

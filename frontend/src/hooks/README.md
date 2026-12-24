@@ -5,7 +5,8 @@
 Custom React hooks shared by the CollabKanban frontend pages and components.
 `useBoard` holds the state of one open board: it loads the board over REST,
 applies optimistic writes, and refetches when the STOMP socket reports a
-change. `useWhiteboard` holds that board's shared task list. `useBoardTeam` works out a board's team from data the workspace
+change. `useWhiteboard` holds that board's whiteboard, and a set of
+smaller hooks drive the canvas that shows it. `useBoardTeam` works out a board's team from data the workspace
 payload already holds. The other hooks handle UI behavior: dismissing
 popovers, rail navigation for the library pages, scroll-spy for dashboard
 sections, and a text "decrypt" animation.
@@ -34,12 +35,32 @@ The hooks stay thin. REST, socket, and derivation logic lives in
     [useBoard.js:deleteColumn] all return Promises that reject with the API
     error after the optimistic change has been rolled back.
 - `useWhiteboard(boardId)` [useWhiteboard.js:useWhiteboard] returns
-  `{ items, available, settled, pushing, refresh, add, update, remove, push, clearFinished }`.
-  `available` is false until a load works, so an older backend has no
-  whiteboard. It opens no socket: the page passes `refresh` as the `onChange`
-  of `connectBoardSocket`. Late answers for another board, and answers asked
-  before something newer, are dropped. Every write is followed by a refetch,
-  and `push` sends a task only once while in flight.
+  `{ items, shapes, arrows, limit, shapeLimit, arrowLimit, available, supported, settled, pushing, refresh, move, push, add, addCards, update, remove, clearFinished, addShapes, updateShape, removeShape, removeMany, addArrows, removeArrow }`.
+  - `available` is false until a load with `shapes` works, so an older backend
+    has no canvas; `supported` says it has a whiteboard at all.
+  - It opens no socket: the page passes `refresh` as the `onChange` of
+    `connectBoardSocket`. Late answers for another board, and answers asked
+    before something newer, are dropped. Every write is followed by a refetch,
+    and `push` sends a task only once while in flight.
+  - `move(layout)` shows at once, is laid over refetches until the server has
+    it, and is lifted off again if refused. Moves are sent one at a time, and one
+    with no answer in `LAYOUT_TIMEOUT_MS = 10000` is given up.
+  - `removeMany({ items, shapes, arrows })` sends the bulk removal in chunks of
+    1000 and fetches once.
+  - The pure changes to its data are in `whiteboardData.js`.
+- The canvas hooks, used by
+  [components/whiteboard](../components/whiteboard/README.md):
+  - `useCanvasModel` holds the open canvas (selection, tool, editors, dialogs);
+    `useCanvasControls` connects the keyboard and pointer to it.
+  - `useCanvasActions` makes the writes and records them for
+    `useCanvasHistory` (undo and redo).
+  - `useCanvasGestures` (pan, pinch, drag, resize, marquee, arrows),
+    `useCanvasKeys`, `useViewport` (pan, zoom, fit) and `useNudge` (arrow keys,
+    saved after `NUDGE_PAUSE_MS = 500`).
+  - `useWriteTurns` (one write at a time per object), `useDoubleTap`,
+    `useFrame` (one draw per frame) and `useStable`.
+  - `useTaskEditor`, `useShapeEditor` (drafts that refetches never replace),
+    `useCanvasMessage`, `useRefocus` and `useDialogFocus`.
 - `useBoardTeam(workspace, teamId)` [useBoardTeam.js:useBoardTeam] returns
   `{ team, canManage, addMembers }`. `addMembers(userIds)` resolves to
   `{ added: number[], failed: { userId, message }[] }`, the shape that

@@ -69,6 +69,7 @@ beforeEach(() => {
   getWhiteboard.mockReset().mockReturnValue(new Promise(() => {}))
 })
 
+const empty = { items: [], limit: 200, shapes: [], arrows: [], shapeLimit: 300, arrowLimit: 500 }
 const olderBackend = () => getWhiteboard.mockRejectedValue(Object.assign(new Error('Not found'), { status: 404 }))
 
 describe('BoardPage permissions', () => {
@@ -170,7 +171,7 @@ describe('BoardPage guide', () => {
 
   test('starts with the whiteboard for an editor who has one', async () => {
     const { default: userEvent } = await import('@testing-library/user-event')
-    getWhiteboard.mockResolvedValue({ items: [], limit: 200 })
+    getWhiteboard.mockResolvedValue(empty)
     show(twoColumns, 'g3@x.io')
     expect(await screen.findByRole('dialog', { name: 'Put everything on the whiteboard' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Next' }))
@@ -178,10 +179,10 @@ describe('BoardPage guide', () => {
   })
 
   test('someone who has seen the board guide is not shown the new step', async () => {
-    getWhiteboard.mockResolvedValue({ items: [], limit: 200 })
+    getWhiteboard.mockResolvedValue(empty)
     setGuideSeen({ email: 'g4@x.io' }, 'board')
     show(twoColumns, 'g4@x.io')
-    expect(await screen.findByRole('region', { name: 'Whiteboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Whiteboard' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
@@ -202,26 +203,39 @@ describe('BoardPage guide', () => {
 })
 
 describe('BoardPage whiteboard', () => {
+  const button = () => screen.queryByRole('button', { name: 'Whiteboard' })
+
   test('an older backend shows no whiteboard, no error and no card editing', async () => {
     olderBackend()
     renderPage({ canEdit: true })
     await act(async () => {})
 
-    expect(screen.queryByRole('region', { name: 'Whiteboard' })).not.toBeInTheDocument()
+    expect(button()).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(document.querySelector('.brd-card')).not.toHaveAttribute('tabindex')
   })
 
-  test('is shown above a board with no columns, and cards can be opened', async () => {
+  test('a backend with only the list has no canvas, but cards can still be opened', async () => {
     getWhiteboard.mockResolvedValue({ items: [], limit: 200 })
-    const empty = renderPage({ canEdit: true, columns: [] })
-    expect(await screen.findByRole('region', { name: 'Whiteboard' })).toBeInTheDocument()
-    expect(screen.getByText('This board is empty')).toBeInTheDocument()
-    empty.unmount()
-
     renderPage({ canEdit: true })
-    await screen.findByRole('region', { name: 'Whiteboard' })
+    await act(async () => {})
+
+    expect(button()).not.toBeInTheDocument()
     expect(document.querySelector('.brd-card')).toHaveAttribute('tabindex', '0')
+  })
+
+  test('the button opens it full screen, for viewers too, and Close returns to it', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event')
+    getWhiteboard.mockResolvedValue(empty)
+    renderPage({ canEdit: false, columns: [] })
+    const open = await screen.findByRole('button', { name: 'Whiteboard' })
+    expect(open).toHaveAttribute('data-guide', 'whiteboard')
+    await userEvent.click(open)
+
+    expect(screen.getByRole('dialog', { name: 'Whiteboard' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(open).toHaveFocus()
   })
 })
 

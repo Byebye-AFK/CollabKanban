@@ -38,7 +38,7 @@ export const MOVABLE_CARD = '.brd-col .brd-card[draggable="true"]'
 const WHITEBOARD_STEP = {
   target: '[data-guide="whiteboard"]',
   title: 'Put everything on the whiteboard',
-  body: 'Type what needs doing, one task per line. When a task is ready, push it to To do.',
+  body: 'Open the whiteboard and type what needs doing, one task per line. Arrange tasks with notes, boxes and arrows, and push a task to To do when it is ready.',
 }
 
 /** The board's part: the whiteboard, for someone who can edit it, then moving a card. */

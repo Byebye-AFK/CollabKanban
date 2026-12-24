@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useBoard } from '../hooks/useBoard'
 import { useWhiteboard } from '../hooks/useWhiteboard'
-import Whiteboard from '../components/Whiteboard'
+import BoardCanvas from '../components/whiteboard/BoardCanvas'
 import { useBoardTeam } from '../hooks/useBoardTeam'
 import AppShell from '../components/shell/AppShell'
 import PageHeader from '../components/shell/PageHeader'
 import GooeyInput from '../components/ui/GooeyInput'
-import { BoardIcon, InviteIcon, PlusIcon, RefreshIcon, TrashIcon, WarnIcon } from '../components/shell/icons'
+import { BoardIcon, GridIcon, InviteIcon, PlusIcon, RefreshIcon, TrashIcon, WarnIcon } from '../components/shell/icons'
 import KanbanBoard from '../components/KanbanBoard'
 import BoardMembers from '../components/board/BoardMembers'
 import DisplayMenu from '../components/board/DisplayMenu'
@@ -87,6 +87,7 @@ export default function BoardPage({
   const [deleting, setDeleting] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [notice, setNotice] = useState(null)
+  const [canvasOpen, setCanvasOpen] = useState(false)
 
   const [query, setQuery] = useState('')
   const [createColumnOpen, setCreateColumnOpen] = useState(false)
@@ -103,6 +104,7 @@ export default function BoardPage({
     setSharing(false)
     setAddingPeople(false)
     setCreateColumnOpen(false)
+    setCanvasOpen(false)
     return () => disconnectBoardSocket()
   }, [boardId, loadBoard, connectBoardSocket, disconnectBoardSocket, refreshWhiteboard])
 
@@ -174,7 +176,7 @@ export default function BoardPage({
 
   // The guide shows how to move a card, so it waits for a saved card on
   // screen with another column to move it to, and for dialogs to close.
-  const isDialogOpen = sharing || addingPeople || createColumnOpen
+  const isDialogOpen = sharing || addingPeople || createColumnOpen || canvasOpen
   // It also waits to know whether there is a whiteboard to show first.
   const canShowMove = canEdit && whiteboard.settled && !query && !isDialogOpen && columns.length > 1
     && columns.some(c => (c.cards ?? []).some(card => !card._isOptimistic))
@@ -235,7 +237,7 @@ export default function BoardPage({
         onChangeColumnType={handleChangeColumnType}
         onShowColumn={toggleColumn}
         onMoveCard={moveCard}
-        onEditCard={whiteboard.available ? editCard : undefined}
+        onEditCard={whiteboard.supported ? editCard : undefined}
         onReloadBoard={reloadBoard}
         people={people}
         readOnly={!canEdit}
@@ -321,6 +323,12 @@ export default function BoardPage({
         {matchLabel && <span className="app-meta">{matchLabel}</span>}
 
         <div className="app-toolbar-right">
+          {board && whiteboard.available && (
+            <button type="button" className="ui-btn" data-guide="whiteboard" onClick={() => setCanvasOpen(true)}>
+              <GridIcon size={12} />
+              Whiteboard
+            </button>
+          )}
           <button className="ui-iconbtn" onClick={() => { loadBoard(boardId); refreshWhiteboard() }} aria-label="Refresh" title="Refresh">
             <RefreshIcon size={15} />
           </button>
@@ -348,17 +356,22 @@ export default function BoardPage({
         </div>
       </div>
 
-      {board && whiteboard.available && (
-        <Whiteboard
+      {body}
+
+      {canvasOpen && board && whiteboard.available && (
+        <BoardCanvas
           key={boardId}
-          boardId={boardId}
           whiteboard={whiteboard}
+          board={board}
           canEdit={canEdit}
+          people={people}
+          isLive={isLive}
+          onClose={() => setCanvasOpen(false)}
           onPushed={reloadBoard}
+          onEditCard={editCard}
+          onReloadBoard={reloadBoard}
         />
       )}
-
-      {body}
 
       {sharing && canShare && (
         <ShareDialog board={board} teamName={teamName} onClose={() => setSharing(false)} />

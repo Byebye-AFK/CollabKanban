@@ -1,7 +1,7 @@
 # components
 
 ## Overview
-React components for the CollabKanban frontend. Direct files are the Kanban stage (`KanbanBoard` → `KanbanColumn` → `TaskCard`), the `Whiteboard` above it, the card and column dialogs, the shared `Avatar`, and the signed-out `LoginModal`. Subdirectories group the app shell, shared UI primitives, board add-ons, library lists, dashboard sections and team dialogs. Components stay thin: data and writes arrive as props/callbacks (board state lives in `src/hooks/useBoard.js`), with `LoginModal`, `profile/EditProfileModal` and `shell/Sidebar` the only components that call `src/api/*` network functions directly.
+React components for the CollabKanban frontend. Direct files are the Kanban stage (`KanbanBoard` → `KanbanColumn` → `TaskCard`), the card and column dialogs, the shared `Avatar`, and the signed-out `LoginModal`. Subdirectories group the whiteboard canvas, the app shell, shared UI primitives, board add-ons, library lists, dashboard sections and team dialogs. Components stay thin: data and writes arrive as props/callbacks (board state lives in `src/hooks/useBoard.js`), with `LoginModal`, `profile/EditProfileModal` and `shell/Sidebar` the only components that call `src/api/*` network functions directly.
 
 ## Interface
 - `Avatar` (default) `{ name, src = null, size = 20, decorative = false }` — the picture at `src` (absolute URL), else an initials disc coloured by `colorFor(name)` (also when the image fails to load, until `src` changes); returns `null` without a name [Avatar.jsx:Avatar]
@@ -9,7 +9,6 @@ React components for the CollabKanban frontend. Direct files are the Kanban stag
 - `KanbanColumn` (default) `{ column, columnIndex, boardName, query, drag, landedCardId, showDescription, onAddCard, onDeleteCard, onDeleteColumn, onHideColumn, onMoveCard, onDragStart, onDragEnd, onOpenCard, people }` — includes internal `ColumnMenu` (Hide / Delete) [KanbanColumn.jsx:KanbanColumn, ColumnMenu]
 - `TaskCard` (default) `{ card, columnId, status, cardKey, query, landed, showDescription, onDelete, onOpen, onDragStart, onDragEnd }` — with `onOpen`, a click or Enter on the card calls `onOpen(cardId)` [TaskCard.jsx:TaskCard]
 - `CardModal` (default) `{ card?, columnId, columnName, status, people, readOnly, onSubmit, onReload, onClose }` — creates (`onSubmit({ title, description, columnId, assignedTo? })`) or, with `card`, edits (`onSubmit(cardId, changedFields + version)`); read-only for viewers [CardModal.jsx:CardModal]
-- `Whiteboard` (default) `{ boardId, whiteboard, canEdit, onPushed }` — the board's task list: quick add and paste, push to To do, edit, delete, Clear finished; `whiteboard` is what `useWhiteboard` returns [Whiteboard.jsx:Whiteboard]
 - `CreateColumnModal` (default) `{ onSubmit, onClose }` — `onSubmit(name)`; offers `SUGGESTIONS` (Backlog, Todo, In Progress, In Review, Done, Canceled) [CreateColumnModal.jsx:CreateColumnModal, SUGGESTIONS]
 - `LoginModal` (default) `{ onClose, onLogin }` — login / signup modes plus Google sign-in; `onLogin(user)` on success [LoginModal.jsx:LoginModal]
 - Subdirectories:
@@ -22,6 +21,7 @@ React components for the CollabKanban frontend. Direct files are the Kanban stag
   - [shell](./shell/README.md) — `AppShell`, `Sidebar`, `PageHeader`, icons, palette
   - [teams](./teams/README.md) — team row, create/add-members dialogs, `PeoplePicker`
   - [ui](./ui/README.md) — `Modal`, `GooeyInput`, `EncryptedText`
+  - [whiteboard](./whiteboard/README.md) — the full-screen canvas of tasks, cards, notes, boxes and arrows
 
 ## Invariants
 - Drag payload is JSON in `dataTransfer` `text/plain`: `{ cardId, sourceColumnId, cardPosition }`; drop targets ignore payloads without `cardId` or that fail to parse [TaskCard.jsx:handleDragStart, KanbanColumn.jsx:handleDrop]
@@ -34,10 +34,7 @@ React components for the CollabKanban frontend. Direct files are the Kanban stag
 - Optimistic cards (`card._isOptimistic`) render with `is-pending` [TaskCard.jsx:className]
 - Card and column dialogs require a trimmed non-empty title/name, stay open and show `err.message` on rejection; `CardModal` submits on ⌘/Ctrl-Enter; `CreateColumnModal` submits on Enter [CardModal.jsx:handleSubmit, handleKeyDown, CreateColumnModal.jsx:handleSubmit]
 - An edit sends only the fields that differ from the card it started from. A live refetch never changes what is typed; on a 409 the text is kept and "Load the latest" is offered [CardModal.jsx:changesTo, loadLatest]
-- A live refetch never clears the whiteboard's add box or an open edit form, nor moves focus; a task removed while being edited keeps its place until the form closes [Whiteboard.jsx:Whiteboard]
 - Names and titles are sent with tabs and other control characters as single spaces [whiteboardApi.js:cleanLine]
-- While an edit draft has changes the other Edit buttons are disabled. A panel message can be dismissed, and goes on the next successful action or when its task changes or goes [Whiteboard.jsx:Whiteboard]
-- Whiteboard delete is two-step, like card delete [Whiteboard.jsx:Task]
 - `LoginModal` requires email + password (and name in signup); closes on Escape or backdrop click [LoginModal.jsx:valid, LoginModal]
 
 ## Side Effects
