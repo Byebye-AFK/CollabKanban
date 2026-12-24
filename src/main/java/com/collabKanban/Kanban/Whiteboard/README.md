@@ -67,7 +67,8 @@ GREEN, PINK, PURPLE, GRAY. `Arrow` = `{id, boardId, from: {type, id}, to: {type,
 
 ## Side Effects
 After commit, one message per request on `/topic/board/{boardId}`: `{"change":"whiteboard"}`, except a push, which
-sends createCard's `{"change":"cards"}`. Clients reload both the board and the whiteboard on any message. A request
+sends createCard's `{"change":"cards"}`. Clients reload both the board and the whiteboard on these messages; a card move
+is applied to the board as sent, and reloads the whiteboard only if that card is on it. A request
 that changes nothing sends nothing.
 
 Every create request answers with the new things in the order they were asked for; clients rely on it.

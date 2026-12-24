@@ -48,8 +48,9 @@ main.jsx ─► App (view switch, no router)
     `boardStatus`, `library`, `teamsApi`). Stars, hidden columns, display
     options and recent boards are kept in the browser.
   - hooks: [./src/hooks/README.md](./src/hooks/README.md) - `useBoard`
-    (optimistic add/move/delete with rollback, a resync on 409, and a refetch
-    on every broadcast), `useBoardTeam`, and UI hooks (`useDismiss`,
+    (optimistic add/move/delete with rollback, a resync on 409, card moves by
+    others applied from the broadcast and a refetch on any other one),
+    `useBoardTeam`, and UI hooks (`useDismiss`,
     `useScrollSpy`, `useRailNavigate`, `useDecryptTree`).
   - pages: [./src/pages/README.md](./src/pages/README.md) - top-level pages.
     Signed-in pages render inside `AppShell` and get their lists from
@@ -69,9 +70,10 @@ main.jsx ─► App (view switch, no router)
 
 ## Global Invariants
 
-- Every write goes over REST. The STOMP socket only receives, and any
-  broadcast on `/topic/board/{boardId}`, or any reconnect, triggers a full
-  board refetch [api/socket.js, hooks/useBoard.js].
+- Every write goes over REST. The STOMP socket only receives. A card move on
+  `/topic/board/{boardId}` is applied to the board as sent; any other
+  broadcast, or any reconnect, triggers a full board refetch
+  [api/socket.js, hooks/useBoard.js, hooks/cardMoves.js].
 - Authenticated requests send `Authorization: Bearer <localStorage.jwt_token>`
   only when a token exists [api/boardApi.js, api/dashboardApi.js, api/teamsApi.js].
 - Boards, Teams, Starred and the board sidebar reuse `getDashboard()` /

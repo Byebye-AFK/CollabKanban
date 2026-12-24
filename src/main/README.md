@@ -62,7 +62,7 @@ React SPA ──REST + Bearer JWT──▶ Controllers ─▶ Services ─▶ JP
 ## Global Side Effects
 - PostgreSQL: all reads and writes, and schema auto-update on startup.
 - STOMP: after commit, a card move broadcasts the full `CardResponse`,
-  including `version`, to `/topic/board/{boardId}`; other card and column
+  including `columnId`, `position` and `version`, to `/topic/board/{boardId}`, which clients apply as it is; other card and column
   changes send `{"change":"cards"}` and whiteboard changes
   `{"change":"whiteboard"}`. The broker keeps no history, so clients refetch after a reconnect.
 - Google OAuth2: on first login a `Users` row is created with the Google

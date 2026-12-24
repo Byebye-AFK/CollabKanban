@@ -21,8 +21,10 @@ This is the live update the frontend's `useBoard` hook subscribes to.
   `getCard(Long)`, `deleteCard(Long)`. Constructor-injected with `CardRepo`,
   `ColumRepo`, `UserRepo`, `WorkspaceAccess` and `ApplicationEventPublisher`.
 - `CardResponse` (built by the one private `toResponse(Card)` mapper):
-  `cardId`, `title`, `description`, `position`, `assignedTo` (user id or
-  null), `version`.
+  `cardId`, `columnId`, `title`, `description`, `position`, `assignedTo` (user
+  id or null), `assignedToName`, `assignedToAvatarPath`, `version`. The board
+  GET lists cards in the same shape (`Boards/BoardMapper.toCardResponse`), so
+  clients can apply a move message without refetching.
 - `Card` (`@Entity`, default table name):
   - `cardId`: IDENTITY.
   - `version`: `@Version Long`.

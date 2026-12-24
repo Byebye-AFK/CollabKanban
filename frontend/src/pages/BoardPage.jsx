@@ -79,6 +79,12 @@ export default function BoardPage({
   const board = loadedBoard && String(loadedBoard.boardId) === String(boardId) ? loadedBoard : null
   const whiteboard = useWhiteboard(boardId)
   const refreshWhiteboard = whiteboard.refresh
+  const refreshForCard = whiteboard.refreshForCard
+  // A live message: a card move carries the card, anything else does not.
+  const onBoardMessage = useCallback(
+    (_, move) => (move ? refreshForCard(move.cardId) : refreshWhiteboard()),
+    [refreshForCard, refreshWhiteboard]
+  )
 
   // The board only carries its team's id; the team itself comes from the
   // workspace the board was opened in.
@@ -98,7 +104,7 @@ export default function BoardPage({
   useEffect(() => {
     if (!boardId) return undefined
     loadBoard(boardId)
-    connectBoardSocket(boardId, refreshWhiteboard)
+    connectBoardSocket(boardId, onBoardMessage)
     setHiddenIds(getHidden(boardId))
     // Dialogs opened for the last board do not carry over.
     setSharing(false)
@@ -106,7 +112,7 @@ export default function BoardPage({
     setCreateColumnOpen(false)
     setCanvasOpen(false)
     return () => disconnectBoardSocket()
-  }, [boardId, loadBoard, connectBoardSocket, disconnectBoardSocket, refreshWhiteboard])
+  }, [boardId, loadBoard, connectBoardSocket, disconnectBoardSocket, onBoardMessage])
 
   const reloadBoard = useCallback(() => loadBoard(boardId, { silent: true }), [loadBoard, boardId])
   const people = useMemo(() => assignablePeople(team, workspace), [team, workspace])

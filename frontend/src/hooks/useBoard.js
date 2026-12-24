@@ -14,6 +14,7 @@ import {
   subscribeToBoard,
   subscribeToConnection,
 } from '../api/socket'
+import { applyMove, isCardMove, replayMoves } from './cardMoves'
 
 /**
  * useBoard
@@ -22,15 +23,22 @@ import {
  * so the UI responds instantly without waiting for the server.
  */
 export function useBoard() {
-  const [board, setBoard] = useState(null)
+  const [board, setBoardState] = useState(null)
+  // The board as of the last change, rendered or not: a live message has to be
+  // judged against it at once.
+  const boardRef = useRef(null)
+  const setBoard = useCallback((next) => {
+    boardRef.current = typeof next === 'function' ? next(boardRef.current) : next
+    setBoardState(boardRef.current)
+  }, [])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [isLive, setIsLive] = useState(false)
 
   // ── Board WebSocket ───────────────────────────────────────
   // Receive-only. Writes go over REST; this subscription exists to hear
-  // about changes, whoever made them. Any broadcast on
-  // /topic/board/{boardId} triggers a refetch.
+  // about changes, whoever made them. A card move on /topic/board/{boardId}
+  // is applied as it is; any other broadcast triggers a refetch.
   const socketUnsubRef = useRef(null)
   const socketBoardIdRef = useRef(null)
 
@@ -46,6 +54,15 @@ export function useBoard() {
   // refetch then would double or drop the optimistic change. Such answers
   // are set aside and fetched again once the writes are done.
   const writesRef = useRef({ active: 0, epoch: 0, stale: false })
+  // The newest move heard for each card of one board. A GET answer or a
+  // rollback snapshot can be older than a move already shown, so the moves
+  // are laid over both; card versions make that safe to repeat.
+  const movesRef = useRef({ boardId: null, byCard: new Map() })
+
+  const withMoves = useCallback((data) => {
+    const moves = movesRef.current
+    return moves.boardId === String(data.boardId) ? replayMoves(data, moves.byCard.values()) : data
+  }, [])
 
   /**
    * @param {number} boardId
@@ -71,13 +88,13 @@ export function useBoard() {
     try {
       const data = await getBoard(boardId)
       // Sort columns and cards by position
-      const sorted = {
+      const sorted = withMoves({
         ...data,
         columns: [...(data.columns || [])].sort((a, b) => a.position - b.position).map(col => ({
           ...col,
           cards: [...(col.cards || [])].sort((a, b) => a.position - b.position),
         })),
-      }
+      })
       if (isOutdated()) return sorted
       if (fetches.loadedId === boardId && (writes.active > 0 || writes.epoch !== epoch)) {
         if (writes.active > 0) writes.stale = true
@@ -95,7 +112,7 @@ export function useBoard() {
     } finally {
       if (fetches.boardId === boardId && !silent) setLoading(false)
     }
-  }, [])
+  }, [setBoard, withMoves])
 
   /** Runs one write, holding refetches back until it has been answered. */
   const write = useCallback(async (send) => {
@@ -116,19 +133,21 @@ export function useBoard() {
 
   /**
    * Undoes a failed optimistic write, unless the board has since changed.
-   * The snapshot may miss newer changes by others, so they are fetched again.
+   * The moves by others heard since are kept; the snapshot may miss other
+   * changes, so they are fetched again.
    */
   const restore = useCallback((snapshot) => {
     const id = snapshot.boardId
     if (fetchRef.current.boardId !== id) return
-    setBoard(prev => (prev?.boardId === id ? snapshot : prev))
+    setBoard(prev => (prev?.boardId === id ? withMoves(snapshot) : prev))
     loadBoard(id, { silent: true })
-  }, [loadBoard])
+  }, [loadBoard, setBoard, withMoves])
 
   // ── Connect Board Socket ─────────────────────────────────
   // Subscribes to live broadcasts for a board. Safe to call repeatedly with
   // the same boardId (no new subscription). `onChange` hears the same
-  // messages, so other state on the board needs no subscription of its own.
+  // messages, so other state on the board needs no subscription of its own;
+  // for a card move it is also given the move.
   const onChangeRef = useRef(null)
   const connectBoardSocket = useCallback((boardId, onChange) => {
     onChangeRef.current = onChange ?? null
@@ -137,21 +156,42 @@ export function useBoard() {
     socketUnsubRef.current?.()
     socketBoardIdRef.current = boardId
 
-    // A broadcast only says something changed; the refetch is what makes
-    // this client agree with the server. A reconnect means broadcasts were
-    // missed outright — the backend's simple broker cannot replay them.
+    // Apart from a card move, a broadcast only says something changed; the
+    // refetch is what makes this client agree with the server. A reconnect
+    // means broadcasts were missed outright — the backend's simple broker
+    // cannot replay them.
     const refetch = () => {
       loadBoard(boardId, { silent: true })
       onChangeRef.current?.(boardId)
     }
 
+    const receive = (payload) => {
+      if (!isCardMove(payload)) {
+        refetch()
+        return
+      }
+      if (movesRef.current.boardId !== String(boardId)) {
+        movesRef.current = { boardId: String(boardId), byCard: new Map() }
+      }
+      const { byCard } = movesRef.current
+      if (!(byCard.get(payload.cardId)?.version >= payload.version)) byCard.set(payload.cardId, payload)
+
+      const shown = boardRef.current
+      const { board: next, result } = String(shown?.boardId) === String(boardId)
+        ? applyMove(shown, payload)
+        : { result: 'unknown' }
+      if (result === 'applied' || result === 'gap') setBoard(next)
+      if (result === 'gap' || result === 'unknown') loadBoard(boardId, { silent: true })
+      onChangeRef.current?.(boardId, payload)
+    }
+
     // subscribeToBoard returns synchronously, so unmounting mid-handshake
     // cannot leave a subscription behind.
     socketUnsubRef.current = subscribeToBoard(boardId, {
-      onMessage: refetch,
+      onMessage: receive,
       onResync: refetch,
     })
-  }, [loadBoard])
+  }, [loadBoard, setBoard])
 
   const disconnectBoardSocket = useCallback(() => {
     socketUnsubRef.current?.()
@@ -340,6 +380,7 @@ setBoard(prev => {
           0,
           {
             ...movedCard,
+            columnId: targetColumnId,
             position: newPosition
           }
         )
@@ -359,8 +400,8 @@ try {
 
   // REST write: it stays behind JwtFilter and returns a status we can act
   // on. The server broadcasts the saved result, which is what reaches the
-  // other clients — and comes back to us as a refetch we can ignore the
-  // cost of. No refetch here: the optimistic state above already matches.
+  // other clients — and comes back to us as a move we already hold. No
+  // refetch here: the optimistic state above already matches.
   const saved = await write(() => apiMoveCard(
     cardId,
     targetColumnId,
@@ -376,7 +417,8 @@ try {
       columns: prev.columns.map(col => ({
         ...col,
         cards: col.cards.map(c =>
-          c.cardId === cardId ? { ...c, version: saved.version } : c
+          // A newer move by someone else may have arrived before this answer.
+          c.cardId === cardId && !(c.version > saved.version) ? { ...c, version: saved.version } : c
         ),
       })),
     }))
@@ -448,7 +490,9 @@ try {
         ...prev,
         columns: prev.columns.map(col => ({
           ...col,
-          cards: col.cards.map(c => c.cardId === cardId ? { ...c, ...saved } : c),
+          cards: col.cards.map(c =>
+            c.cardId === cardId && !(c.version > saved.version) ? { ...c, ...saved } : c
+          ),
         })),
       }))
       return saved

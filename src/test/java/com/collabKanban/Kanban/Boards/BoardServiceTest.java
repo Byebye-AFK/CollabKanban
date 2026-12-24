@@ -116,6 +116,7 @@ class BoardServiceTest {
         assertNull(response.getTeamName());
         assertEquals("Board 1", response.getName());
         List<CardResponse> cards = response.getColumns().get(0).getCards();
+        assertEquals(10L, cards.get(0).getColumnId());
         assertNull(cards.get(0).getAssignedTo());
         assertEquals(1000L, cards.get(0).getVersion());
         assertEquals("Description 100", cards.get(0).getDescription());

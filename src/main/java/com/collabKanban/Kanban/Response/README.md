@@ -14,7 +14,7 @@ one place, `Boards/BoardMapper`; cards are also mapped by
 |---|---|
 | `BoardResponse` | `Long teamId`, `String teamName`, `TeamRole myRole`, `Boolean isManager`, `Boolean canEdit`, `Boolean canManage`, `Long boardId`, `Long position`, `String name`, `List<ColumResponse> columns`, kanban fields |
 | `ColumResponse` | `Long position`, `Long columnId`, `String name`, `List<CardResponse> cards` |
-| `CardResponse` | `Long cardId`, `String title`, `String description`, `Long position`, `Long assignedTo`, `String assignedToName`, `String assignedToAvatarPath`, `Long version` |
+| `CardResponse` | `Long cardId`, `Long columnId`, `String title`, `String description`, `Long position`, `Long assignedTo`, `String assignedToName`, `String assignedToAvatarPath`, `Long version` |
 | `TeamMemberResponse` | `userId`, `userName`, `userEmail`, `avatarPath`, `TeamRole role`, `Instant addedAt` |
 | `TeamCapabilities` | `canManageTeam`, `canCreateBoard`, `canDelete` |
 | `WorkspaceCapabilities` | `canManageWorkspace`, `canDeleteWorkspace`, `canCreateTeam`, `canCreateBoardWithNewTeam` |

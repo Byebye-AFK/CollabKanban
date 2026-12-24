@@ -4,8 +4,8 @@
 
 Custom React hooks shared by the CollabKanban frontend pages and components.
 `useBoard` holds the state of one open board: it loads the board over REST,
-applies optimistic writes, and refetches when the STOMP socket reports a
-change. `useWhiteboard` holds that board's whiteboard, and a set of
+applies optimistic writes and other people's card moves, and refetches when the
+STOMP socket reports any other change. `useWhiteboard` holds that board's whiteboard, and a set of
 smaller hooks drive the canvas that shows it. `useBoardTeam` works out a board's team from data the workspace
 payload already holds. The other hooks handle UI behavior: dismissing
 popovers, rail navigation for the library pages, scroll-spy for dashboard
@@ -25,7 +25,8 @@ The hooks stay thin. REST, socket, and derivation logic lives in
     `PATCH /card/{id}` and merges the saved card in; on a 409 it refetches.
   - `connectBoardSocket(boardId, onChange)` / `disconnectBoardSocket()`
     [useBoard.js:connectBoardSocket, disconnectBoardSocket] subscribe to and
-    unsubscribe from the live updates for one board.
+    unsubscribe from the live updates for one board. `onChange(boardId)` hears
+    every message; for a card move it is `onChange(boardId, move)`.
   - `addColumn(boardId, name)` [useBoard.js:addColumn],
     `addCard(payload)` [useBoard.js:addCard] (payload has `columnId`, `title`,
     and optionally `description` and `assignedToUserId`),
@@ -35,11 +36,13 @@ The hooks stay thin. REST, socket, and derivation logic lives in
     [useBoard.js:deleteColumn] all return Promises that reject with the API
     error after the optimistic change has been rolled back.
 - `useWhiteboard(boardId)` [useWhiteboard.js:useWhiteboard] returns
-  `{ items, shapes, arrows, limit, shapeLimit, arrowLimit, available, supported, settled, pushing, refresh, move, push, add, addCards, update, remove, clearFinished, addShapes, updateShape, removeShape, removeMany, addArrows, removeArrow }`.
+  `{ items, shapes, arrows, limit, shapeLimit, arrowLimit, available, supported, settled, pushing, refresh, refreshForCard, move, push, add, addCards, update, remove, clearFinished, addShapes, updateShape, removeShape, removeMany, addArrows, removeArrow }`.
   - `available` is false until a load with `shapes` works, so an older backend
     has no canvas; `supported` says it has a whiteboard at all.
-  - It opens no socket: the page passes `refresh` as the `onChange` of
-    `connectBoardSocket`. Late answers for another board, and answers asked
+  - It opens no socket: the page's `onChange` for `connectBoardSocket` calls
+    `refreshForCard(cardId)` for a card move and `refresh` otherwise.
+    `refreshForCard` fetches only if that card is on the whiteboard, or the
+    last fetch has not been answered. Late answers for another board, and answers asked
     before something newer, are dropped. Every write is followed by a refetch,
     and `push` sends a task only once while in flight.
   - `move(layout)` shows at once, is laid over refetches until the server has
@@ -113,9 +116,16 @@ The hooks stay thin. REST, socket, and derivation logic lives in
   the end it gets the last card's position plus `1000`. Between two cards it
   gets `Math.floor` of the midpoint. New columns get the highest column
   position plus `1000`. [useBoard.js:moveCard, addColumn]
-- **The socket only receives.** Writes always go over REST. A broadcast, or a
-  resync after a reconnect, triggers a full silent `loadBoard` rather than
-  merging the change into local state. A successful move does not refetch.
+- **The socket only receives.** Writes always go over REST. A successful move
+  does not refetch.
+- **Card moves are applied as sent.** A message with `cardId`, `columnId`,
+  `position` and `version` is put on the board by `cardMoves.js:applyMove`. A
+  version already held is ignored, the next one applies with no refetch, and a
+  skipped one applies and also refetches silently. An unknown card or column,
+  no board, missing fields, any other message, or a resync after a reconnect
+  refetches. The newest move of each card is laid over later GET answers and
+  rollback snapshots that are older than it (`replayMoves`), and a REST answer
+  never lowers a card's version. [useBoard.js:connectBoardSocket, withMoves]
 - **Refetches never fight our own writes.** A board fetched while a write is
   in flight, or asked before one was answered, is set aside and fetched again,
   so an optimistic card is never doubled or lost. Older answers are dropped,

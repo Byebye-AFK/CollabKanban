@@ -5,6 +5,7 @@ import { act, render, screen } from '@testing-library/react'
 const state = { board: null }
 const noop = () => {}
 const loads = vi.fn()
+const connects = vi.fn()
 
 vi.mock('../../hooks/useBoard', () => ({
   useBoard: () => ({
@@ -13,7 +14,7 @@ vi.mock('../../hooks/useBoard', () => ({
     error: null,
     isLive: true,
     loadBoard: loads,
-    connectBoardSocket: noop,
+    connectBoardSocket: connects,
     disconnectBoardSocket: noop,
     addColumn: noop,
     addCard: noop,
@@ -266,5 +267,24 @@ describe('BoardPage and a board that is not its own', () => {
 
     expect(loads).toHaveBeenCalledWith(5, { silent: true })
     vi.unstubAllGlobals()
+  })
+})
+
+describe('BoardPage and live messages', () => {
+  test('a card move refetches the whiteboard only for a card on it', async () => {
+    getWhiteboard.mockResolvedValue({ ...empty, items: [{ id: 1, name: 'Docs', card: { cardId: 100 }, x: 0, y: 0 }] })
+    renderPage({ canEdit: true })
+    await screen.findByRole('button', { name: 'Whiteboard' })
+    const onChange = connects.mock.lastCall[1]
+    getWhiteboard.mockClear()
+
+    await act(async () => { onChange(5, { cardId: 101 }) })
+    expect(getWhiteboard).not.toHaveBeenCalled()
+
+    await act(async () => { onChange(5, { cardId: 100 }) })
+    expect(getWhiteboard).toHaveBeenCalledTimes(1)
+
+    await act(async () => { onChange(5) })
+    expect(getWhiteboard).toHaveBeenCalledTimes(2)
   })
 })

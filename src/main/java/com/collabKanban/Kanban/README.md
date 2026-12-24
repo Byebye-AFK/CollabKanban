@@ -109,6 +109,8 @@ request/response types, error mapping, security and STOMP messaging.
   order) and the tables `whiteboard_shape` and `whiteboard_arrow`. Additive, so the previous backend keeps working
   during the rollout. Release the backend before the frontend.
 
+- `V8__card_and_column_indexes.sql` indexes `card(column_id)` and `colum(board_id)`. Additive.
+
 ## Releasing per-team roles
 V2 is a one-way data migration: workspace OWNER/ADMIN become MANAGER (the first
 OWNER, else ADMIN, becomes `owner`; a workspace with members but no OWNER/ADMIN promotes its first MEMBER, else first VIEWER), team roles are mapped from the old

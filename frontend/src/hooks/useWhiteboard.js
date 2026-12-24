@@ -24,7 +24,8 @@ function sendLayout(boardId, layout) {
 /**
  * useWhiteboard
  * The whiteboard of one board: tasks, shapes and arrows. It holds no socket
- * of its own: the page passes `refresh` to useBoard's subscription.
+ * of its own: the page passes `refresh` and `refreshForCard` to useBoard's
+ * subscription.
  *
  * `available` stays false until a load with shapes has worked, so an older
  * server simply has no canvas; `supported` says it has a whiteboard at all,
@@ -58,6 +59,7 @@ export function useWhiteboard(boardId) {
       const next = board.read(id, answer)
       if (!next) throw new Error('No canvas')
       state.applied = seq
+      state.cards = { boardId: id, ids: new Set(next.items.map(i => i.card?.cardId)) }
       setData(next)
     } catch {
       // Whatever is on screen stays; with nothing loaded the canvas stays hidden.
@@ -66,6 +68,17 @@ export function useWhiteboard(boardId) {
   }, [])
 
   useEffect(() => { refresh() }, [boardId, refresh])
+
+  /**
+   * A card was moved: refetches only if its task could be showing the old
+   * column, that is, the card is on the whiteboard or that cannot be told yet.
+   */
+  const refreshForCard = useCallback((cardId) => {
+    const state = ref.current
+    const isCurrent = state.cards?.boardId === state.boardId && state.seq === state.applied
+    if (isCurrent && !state.cards.ids.has(cardId)) return undefined
+    return refresh()
+  }, [refresh])
 
   /** Anything asked before now may not include a write just answered. */
   const settleWrite = useCallback((id, apply) => {
@@ -188,6 +201,7 @@ export function useWhiteboard(boardId) {
     settled: available || answered.failed === boardId,
     pushing,
     refresh,
+    refreshForCard,
     move,
     push,
     ...writes,

@@ -304,3 +304,51 @@ describe('bulk removal and slow saves', () => {
     vi.useRealTimers()
   })
 })
+
+describe('after a card move', () => {
+  const placed = () => list(item(1, 'Task 1', { card: { cardId: 100, columnName: 'Todo' } }))
+
+  test('refetches when that card is on the whiteboard, so its chip follows', async () => {
+    api.getWhiteboard.mockResolvedValue(placed())
+    const { result } = await loaded()
+    api.getWhiteboard.mockResolvedValue(list(item(1, 'Task 1', { card: { cardId: 100, columnName: 'Done' } })))
+
+    await act(async () => { await result.current.refreshForCard(100) })
+
+    expect(result.current.items[0].card.columnName).toBe('Done')
+  })
+
+  test('asks nothing when the card is not on it', async () => {
+    api.getWhiteboard.mockResolvedValue(placed())
+    const { result } = await loaded()
+    api.getWhiteboard.mockClear()
+
+    await act(async () => { await result.current.refreshForCard(101) })
+
+    expect(api.getWhiteboard).not.toHaveBeenCalled()
+  })
+
+  test('refetches while an earlier answer is still awaited, which may hold the card', async () => {
+    const { result } = await loaded()
+    api.getWhiteboard.mockClear()
+    api.getWhiteboard.mockReturnValue(new Promise(() => {}))
+
+    act(() => {
+      result.current.refresh()
+      result.current.refreshForCard(101)
+    })
+
+    expect(api.getWhiteboard).toHaveBeenCalledTimes(2)
+  })
+
+  test('refetches when nothing has been loaded to judge by', async () => {
+    api.getWhiteboard.mockRejectedValue(new Error('offline'))
+    const { result } = renderHook(() => useWhiteboard(1))
+    await waitFor(() => expect(result.current.settled).toBe(true))
+    api.getWhiteboard.mockClear()
+
+    await act(async () => { await result.current.refreshForCard(101) })
+
+    expect(api.getWhiteboard).toHaveBeenCalledTimes(1)
+  })
+})

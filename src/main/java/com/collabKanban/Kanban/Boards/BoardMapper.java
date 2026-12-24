@@ -97,6 +97,8 @@ final class BoardMapper {
     static CardResponse toCardResponse(Card card) {
         CardResponse response = new CardResponse();
         response.setCardId(card.getCardId());
+        Colum column = card.getColum();
+        response.setColumnId(column == null ? null : column.getColumnId());
         response.setTitle(card.getTitle());
         response.setDescription(card.getDescription());
         response.setPosition(card.getPosition());
