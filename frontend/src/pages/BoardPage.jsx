@@ -147,6 +147,16 @@ export default function BoardPage({
     }
   }, [setKanbanMode])
 
+  // Rethrown, so the board also drops the card's landing animation.
+  const handleMoveCard = useCallback(async (...args) => {
+    try {
+      await moveCard(...args)
+    } catch (err) {
+      setNotice(err.message || 'Could not move the card')
+      throw err
+    }
+  }, [moveCard])
+
   const toggleColumn = useCallback(
     (columnId) => setHiddenIds(toggleHidden(boardId, columnId)),
     [boardId]
@@ -242,7 +252,7 @@ export default function BoardPage({
         onHideColumn={toggleColumn}
         onChangeColumnType={handleChangeColumnType}
         onShowColumn={toggleColumn}
-        onMoveCard={moveCard}
+        onMoveCard={handleMoveCard}
         onEditCard={whiteboard.supported ? editCard : undefined}
         onReloadBoard={reloadBoard}
         people={people}

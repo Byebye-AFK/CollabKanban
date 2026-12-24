@@ -72,14 +72,14 @@ export default function KanbanBoard({
    * Wraps the move so the card can be flagged as "just landed" — the
    * flag is cleared on a timer once the settle animation has played.
    */
-  const handleMoveCard = useCallback(async (cardId, sourceColumnId, targetColumnId, targetIndex) => {
+  const handleMoveCard = useCallback(async (cardId, sourceColumnId, targetColumnId, targetIndex, version) => {
     setDrag(null)
     setLandedCardId(cardId)
     clearTimeout(landTimer.current)
     landTimer.current = setTimeout(() => setLandedCardId(null), LANDED_MS)
 
     try {
-      await onMoveCard?.(cardId, sourceColumnId, targetColumnId, targetIndex)
+      await onMoveCard?.(cardId, sourceColumnId, targetColumnId, targetIndex, version)
     } catch {
       setLandedCardId(null)
     }

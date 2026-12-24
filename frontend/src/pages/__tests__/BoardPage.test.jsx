@@ -1,11 +1,12 @@
 import React from 'react'
 import { describe, test, expect, vi, beforeEach } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 
 const state = { board: null }
 const noop = () => {}
 const loads = vi.fn()
 const connects = vi.fn()
+const moves = vi.fn()
 
 vi.mock('../../hooks/useBoard', () => ({
   useBoard: () => ({
@@ -18,7 +19,7 @@ vi.mock('../../hooks/useBoard', () => ({
     disconnectBoardSocket: noop,
     addColumn: noop,
     addCard: noop,
-    moveCard: noop,
+    moveCard: moves,
     deleteCard: noop,
     deleteColumn: noop,
     editCard: noop,
@@ -286,5 +287,24 @@ describe('BoardPage and live messages', () => {
 
     await act(async () => { onChange(5) })
     expect(getWhiteboard).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('BoardPage and a refused move', () => {
+  test('says why', async () => {
+    moves.mockRejectedValueOnce(Object.assign(new Error('Someone else changed this card first.'), { status: 409 }))
+    renderPage({ canEdit: true, columns: [
+      { columnId: 1, name: 'Ready', type: 'TODO', position: 1, cards: [{ cardId: 100, title: 'Docs', position: 0 }] },
+      { columnId: 2, name: 'Done', type: 'DONE', position: 2, cards: [] },
+    ] })
+    const data = {}
+    const dataTransfer = { setData: (k, v) => { data[k] = v }, getData: k => data[k] }
+    fireEvent.dragStart(screen.getByText('Docs').closest('[draggable="true"]'), { dataTransfer })
+
+    await act(async () => {
+      fireEvent.drop(screen.getByRole('region', { name: 'Done' }).querySelector('.brd-cards'), { dataTransfer })
+    })
+
+    expect(screen.getByText('Someone else changed this card first.')).toBeInTheDocument()
   })
 })

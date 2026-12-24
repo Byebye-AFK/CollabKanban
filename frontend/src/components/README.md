@@ -25,9 +25,9 @@ React components for the CollabKanban frontend. Direct files are the Kanban stag
 
 ## Invariants
 - Drag payload is JSON in `dataTransfer` `text/plain`: `{ cardId, sourceColumnId, cardPosition }`; drop targets ignore payloads without `cardId` or that fail to parse [TaskCard.jsx:handleDragStart, KanbanColumn.jsx:handleDrop]
-- Drop targets are the gaps between cards; the top/bottom half of a card targets the gap above/below. Slots adjacent to the dragged card are no-ops, and same-column moves shift the target index down by one when moving below the source [KanbanColumn.jsx:isNoop, allowDropOnCard, handleDrop]
+- Drop targets are the gaps between cards; the top/bottom half of a card targets the gap above/below. Slots adjacent to the dragged card are no-ops, and moves within the column the card is in now shift the target index down by one when moving below it [KanbanColumn.jsx:isNoop, allowDropOnCard, handleDrop]
 - Search filtering is display-only: slot indices stay anchored to the full `column.cards` list so moves made while searching land correctly [KanbanColumn.jsx:visible]
-- `onMoveCard(cardId, sourceColumnId, targetColumnId, targetIndex)` is wrapped by `KanbanBoard` to flag the "just landed" card for `LANDED_MS = 700`; the flag clears early if the move rejects [KanbanBoard.jsx:handleMoveCard]
+- `onMoveCard(cardId, sourceColumnId, targetColumnId, targetIndex, version)` (`version` as the card had it when the drag began) is wrapped by `KanbanBoard` to flag the "just landed" card for `LANDED_MS = 700`; the flag clears early if the move rejects [KanbanBoard.jsx:handleMoveCard]
 - `KanbanBoard` shows an empty-board state (with "Create first column") when `board.columns` is empty, and a "No columns in this view" state when the filtered `columns` prop is empty [KanbanBoard.jsx:KanbanBoard]
 - Card delete is two-step: first click arms for `CONFIRM_MS = 2400`, second click calls `onDelete(cardId, columnId)`; leaving the card disarms [TaskCard.jsx:handleDeleteClick]
 - Column delete requires `window.confirm` [KanbanColumn.jsx:ColumnMenu]

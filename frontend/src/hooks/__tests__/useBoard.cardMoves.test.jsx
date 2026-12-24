@@ -305,3 +305,205 @@ describe('while our own write is in flight', () => {
     expect(find(result, 100)).toMatchObject({ columnId: 30, version: 3 })
   })
 })
+
+/** The version every move was sent with, in the order sent. */
+const sentVersions = () => apiMoveCard.mock.calls.map(call => call[3])
+/** What the server answers, and broadcasts, for the nth move sent. */
+const savedAs = (n, version) => {
+  const [cardId, columnId, position] = apiMoveCard.mock.calls[n]
+  return { ...card(cardId, columnId, position, version) }
+}
+
+describe('a teammate moves the card being dragged', () => {
+  test('the drop sends the version the drag began with, and a refusal shows their place', async () => {
+    const result = await live()
+    const answer = deferred()
+    apiMoveCard.mockReturnValue(answer.promise)
+    await receive(moved(100, 20, 2))
+
+    // The drag began on version 1 in column 10.
+    const pending = start(() => result.current.moveCard(100, 10, 30, 0, 1))
+
+    expect(sentVersions()).toEqual([1])
+    expect(layout(result)).toEqual([[101], [], [100]])
+    getBoard.mockReturnValue(new Promise(() => {}))
+    await act(async () => { answer.reject(conflict()); await pending })
+
+    expect(await pending).toBe('stale')
+    expect(layout(result)).toEqual([[101], [100], []])
+    expect(find(result, 100).version).toBe(2)
+    expect(getBoard).toHaveBeenCalledWith(1)
+  })
+
+  test('the card is never lost when the column dropped on has gone', async () => {
+    const result = await live()
+    apiMoveCard.mockReturnValue(new Promise(() => {}))
+
+    start(() => result.current.moveCard(100, 10, 999, 0, 1))
+
+    expect(layout(result)).toEqual([[100, 101], [], []])
+  })
+
+  test.each([
+    ['the answer first', ['answer', 'echo']],
+    ['the echo first', ['echo', 'answer']],
+  ])('the whole saved card is shown, %s', async (_, order) => {
+    const result = await live()
+    const answer = deferred()
+    apiMoveCard.mockReturnValue(answer.promise)
+    const pending = start(() => result.current.moveCard(100, 10, 30, 0, 1))
+    await receive(moved(100, 20, 2))
+    const saved = { ...moved(100, 30, 3), title: 'As saved' }
+
+    for (const step of order) {
+      if (step === 'echo') await receive(saved)
+      else await act(async () => { answer.resolve(saved); await pending })
+    }
+
+    expect(layout(result)).toEqual([[101], [], [100]])
+    expect(find(result, 100)).toEqual(saved)
+  })
+})
+
+describe('dragging a card again before the first move is answered', () => {
+  async function twice(onChange) {
+    const result = await live(onChange)
+    const first = deferred()
+    const second = deferred()
+    apiMoveCard.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const one = start(() => result.current.moveCard(100, 10, 20, 0, 1))
+    const two = start(() => result.current.moveCard(100, 20, 30, 0, 1))
+    return { result, first, second, one, two }
+  }
+
+  test('the second waits, then goes with the version of the first answer', async () => {
+    const { result, first, second, two } = await twice()
+    expect(sentVersions()).toEqual([1])
+    expect(layout(result)).toEqual([[101], [], [100]])
+
+    await act(async () => first.resolve(savedAs(0, 2)))
+
+    expect(sentVersions()).toEqual([1, 2])
+    expect(layout(result)).toEqual([[101], [], [100]])
+    await act(async () => { second.resolve(savedAs(1, 3)); await two })
+    expect(layout(result)).toEqual([[101], [], [100]])
+    expect(find(result, 100).version).toBe(3)
+    expect(getBoard).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['before', true],
+    ['after', false],
+  ])('the echo of the first, %s its answer, does not undo the second', async (_, isEarly) => {
+    const { result, first, second, two } = await twice()
+    const echo = savedAs(0, 2)
+
+    if (isEarly) await receive(echo)
+    expect(layout(result)).toEqual([[101], [], [100]])
+    await act(async () => first.resolve(echo))
+    if (!isEarly) await receive(echo)
+
+    expect(layout(result)).toEqual([[101], [], [100]])
+    await act(async () => { second.resolve(savedAs(1, 3)); await two })
+    await receive(savedAs(1, 3))
+    expect(layout(result)).toEqual([[101], [], [100]])
+    expect(getBoard).not.toHaveBeenCalled()
+  })
+
+  test('a drag begun before our answer and dropped after it is not refused', async () => {
+    const result = await live()
+    apiMoveCard.mockImplementation(async (cardId, columnId, position, version) =>
+      card(cardId, columnId, position, version + 1))
+    await act(() => result.current.moveCard(100, 10, 20, 0, 1))
+
+    await act(() => result.current.moveCard(100, 20, 30, 0, 1))
+
+    expect(sentVersions()).toEqual([1, 2])
+  })
+
+  test('when the first is refused the second is never sent and the card goes back', async () => {
+    const { result, first, one, two } = await twice()
+    getBoard.mockRejectedValue(new Error('offline'))
+
+    await act(async () => { first.reject(conflict()); await one; await two })
+
+    expect(apiMoveCard).toHaveBeenCalledTimes(1)
+    expect([await one, await two]).toEqual(['stale', 'stale'])
+    expect(layout(result)).toEqual([[100, 101], [], []])
+    expect(getBoard).toHaveBeenCalled()
+  })
+
+  test('when the second is refused the card goes back to where the first put it', async () => {
+    const { result, first, second, two } = await twice()
+    getBoard.mockRejectedValue(new Error('offline'))
+    await act(async () => first.resolve(savedAs(0, 2)))
+
+    await act(async () => { second.reject(conflict()); await two })
+
+    expect(layout(result)).toEqual([[101], [100], []])
+  })
+
+  test('a teammate between the two still refuses the second', async () => {
+    const { result, first, second, two } = await twice()
+    await receive(moved(100, 10, 3, 500))
+    await act(async () => first.resolve(savedAs(0, 2)))
+    expect(sentVersions()).toEqual([1, 2])
+    getBoard.mockRejectedValue(new Error('offline'))
+
+    await act(async () => { second.reject(conflict()); await two })
+
+    expect(layout(result)).toEqual([[100, 101], [], []])
+    expect(find(result, 100)).toMatchObject({ position: 500, version: 3 })
+  })
+
+  test('a refusal reloads the board once', async () => {
+    const result = await live()
+    apiMoveCard.mockRejectedValue(conflict())
+
+    await act(async () => { await result.current.moveCard(100, 10, 20, 0, 1).catch(() => {}) })
+
+    expect(getBoard).toHaveBeenCalledTimes(1)
+  })
+
+  test('a later drag starts a new queue', async () => {
+    const { result, first, one, two } = await twice()
+    await act(async () => { first.reject(conflict()); await one; await two })
+    apiMoveCard.mockReset().mockResolvedValue(moved(100, 20, 2))
+
+    await act(() => result.current.moveCard(100, 10, 20, 0, 1))
+
+    expect(apiMoveCard).toHaveBeenCalledTimes(1)
+    expect(layout(result)).toEqual([[101], [100], []])
+  })
+})
+
+describe('a silent refetch that failed', () => {
+  async function failed() {
+    const result = await live()
+    getBoard.mockRejectedValueOnce(new Error('offline'))
+    await receive({ change: 'cards' })
+    getBoard.mockClear()
+    return result
+  }
+
+  test.each([
+    ['a card move', moved(100, 20, 2)],
+    ['a repeated move', moved(100, 10, 1)],
+  ])('is made up on the next message, even %s', async (_, message) => {
+    await failed()
+
+    await receive(message)
+
+    expect(getBoard).toHaveBeenCalledTimes(1)
+  })
+
+  test('is owed only until one succeeds', async () => {
+    await failed()
+    await receive(moved(100, 20, 2))
+    getBoard.mockClear()
+
+    await receive(moved(101, 30, 2))
+
+    expect(getBoard).not.toHaveBeenCalled()
+  })
+})

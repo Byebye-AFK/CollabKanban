@@ -11,7 +11,7 @@ Board-page add-ons that sit around the Kanban stage: the header's team-members p
 
 ## Invariants
 - `HiddenColumns` renders nothing when `columns` is empty [HiddenColumns.jsx:HiddenColumns]
-- A drop on a hidden row reads the JSON `text/plain` payload. Payloads without `cardId`, or that fail to parse, are ignored. Valid drops call `onMoveCard(cardId, sourceColumnId, column.columnId, count)`, so the card lands at the bottom of that column [HiddenColumns.jsx:readDrop, HiddenRow]
+- A drop on a hidden row reads the JSON `text/plain` payload. Payloads without `cardId`, or that fail to parse, are ignored. Valid drops call `onMoveCard(cardId, sourceColumnId, column.columnId, count, version)`, so the card lands at the bottom of that column [HiddenColumns.jsx:readDrop, HiddenRow]
 - `DisplayMenu` keeps only its open/closed state. The option values are owned by the caller [DisplayMenu.jsx:DisplayMenu]
 - The `BoardMembers` and `DisplayMenu` popovers close on an outside press or Escape, through `useDismiss` [BoardMembers.jsx:BoardMembers, DisplayMenu.jsx:DisplayMenu]
 - `CreateBoardModal` fetches nothing. Teams come from `workspace.teams` and candidate people from `availableMembers({ members: team.members, workspacePeople: workspace.people })` [CreateBoardModal.jsx:CreateBoardModal]

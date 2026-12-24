@@ -18,6 +18,11 @@ function sortsAfter(a, b) {
   return first === second ? a.cardId > b.cardId : first > second
 }
 
+function insert(cards, card) {
+  const at = cards.findIndex(c => sortsAfter(c, card))
+  return cards.toSpliced(at === -1 ? cards.length : at, 0, card)
+}
+
 /**
  * Puts the moved card where the message says, if the message is newer than
  * what the board holds.
@@ -28,7 +33,7 @@ function sortsAfter(a, b) {
  * The board is returned as it was for the last two.
  */
 export function applyMove(board, move) {
-  const known = board.columns.flatMap(c => c.cards).find(c => c.cardId === move.cardId)
+  const known = findCard(board, move.cardId)?.card
   if (known?.version == null) return { board, result: 'unknown' }
   if (move.version <= known.version) return { board, result: 'old' }
   if (!board.columns.some(c => c.columnId === move.columnId)) return { board, result: 'unknown' }
@@ -39,16 +44,60 @@ export function applyMove(board, move) {
     if (column.columnId !== move.columnId) {
       return cards.length === column.cards.length ? column : { ...column, cards }
     }
-    const at = cards.findIndex(c => sortsAfter(c, moved))
-    cards.splice(at === -1 ? cards.length : at, 0, moved)
-    return { ...column, cards }
+    return { ...column, cards: insert(cards, moved) }
   })
   return { board: { ...board, columns }, result: move.version === known.version + 1 ? 'applied' : 'gap' }
 }
 
+/** The card and the column holding it, or null. */
+export function findCard(board, cardId) {
+  for (const column of board.columns) {
+    const card = column.cards.find(c => c.cardId === cardId)
+    if (card) return { card, column }
+  }
+  return null
+}
+
+/** `board` with the card raised to `version`, staying where it is. */
+function raiseVersion(board, cardId, version) {
+  return {
+    ...board,
+    columns: board.columns.map(column => ({
+      ...column,
+      cards: column.cards.map(c => (c.cardId === cardId && c.version < version ? { ...c, version } : c)),
+    })),
+  }
+}
+
+/**
+ * applyMove, except for a move of ours that a later drop has replaced: it
+ * only brings its version, so the card stays where it was last dropped, and
+ * `result` is 'held'.
+ */
+export function hearMove(board, move, isReplaced) {
+  if (!isReplaced(move)) return applyMove(board, move)
+  return { board: raiseVersion(board, move.cardId, move.version), result: 'held' }
+}
+
 /** `board` with every move it is older than, for an answer or a snapshot taken before them. */
-export function replayMoves(board, moves) {
+export function replayMoves(board, moves, isReplaced = () => false) {
   let next = board
-  for (const move of moves) next = applyMove(next, move).board
+  for (const move of moves) next = hearMove(next, move, isReplaced).board
   return next
+}
+
+/**
+ * Puts a card that is on the board back to `card`, in its column by position.
+ * The board is returned as it was if the card or that column has gone.
+ */
+export function putBack(board, card) {
+  if (!findCard(board, card.cardId) || !board.columns.some(c => c.columnId === card.columnId)) return board
+  return {
+    ...board,
+    columns: board.columns.map(column => {
+      const cards = column.cards.filter(c => c.cardId !== card.cardId)
+      if (column.columnId !== card.columnId) return { ...column, cards }
+      return { ...column, cards: insert(cards, card) }
+    }),
+  }
 }

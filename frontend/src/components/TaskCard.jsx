@@ -77,6 +77,8 @@ export default function TaskCard({
       cardId: card.cardId,
       sourceColumnId: columnId,
       cardPosition: card.position,
+      // As picked up: a change by someone else during the drag must refuse the drop.
+      version: card.version,
     }))
     // Deferred so the browser's drag snapshot is taken before the source
     // card fades into its placeholder state.

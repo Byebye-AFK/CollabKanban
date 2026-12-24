@@ -156,18 +156,17 @@ export default function KanbanColumn({
     }
     if (!data?.cardId) return
 
-    const sameColumn = data.sourceColumnId === column.columnId
+    // Where the card is now; it may have been moved since the drag began.
+    const sourceIndex = cards.findIndex(c => c.cardId === data.cardId)
+    const sameColumn = sourceIndex >= 0
 
     // For a same-column move the card is pulled out of the list before
     // being reinserted, so every slot below it shifts up by one.
-    const sourceIndex = sameColumn
-      ? cards.findIndex(c => c.cardId === data.cardId)
-      : -1
-    const target = sameColumn && sourceIndex >= 0 && slot > sourceIndex ? slot - 1 : slot
+    const target = sameColumn && slot > sourceIndex ? slot - 1 : slot
 
     if (sameColumn && target === sourceIndex) return
 
-    onMoveCard?.(data.cardId, data.sourceColumnId, column.columnId, target)
+    onMoveCard?.(data.cardId, data.sourceColumnId, column.columnId, target, data.version)
   }
 
   // Returned as plain JSX rather than a nested component, so the slots

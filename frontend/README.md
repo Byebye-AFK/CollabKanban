@@ -83,9 +83,8 @@ main.jsx ─► App (view switch, no router)
   sample-data banner, and `TeamsPage` disables creating teams and adding
   members [api/dashboardApi.js, pages/README.md].
 - A 409 from `PUT /card/move/{id}` is an optimistic-lock conflict. Like any
-  failed move it is rolled back and the error is rethrown; additionally the
-  board is resynced with `loadBoard`, because the snapshot is stale too
-  [hooks/useBoard.js:moveCard].
+  failed move, the card is put back, the board is resynced with `loadBoard`
+  and the server's message is shown [hooks/useBoard.js:moveCard].
 - Updates to shared state are immutable: helpers and hooks return new
   arrays/objects [api/, hooks/useBoard.js].
 - localStorage access is wrapped in try/catch and falls back to defaults

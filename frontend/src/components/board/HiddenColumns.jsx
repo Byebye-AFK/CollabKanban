@@ -33,7 +33,7 @@ function HiddenRow({ column, onShow, onMoveCard, warning }) {
         e.preventDefault()
         setOver(false)
         const data = readDrop(e)
-        if (data) onMoveCard?.(data.cardId, data.sourceColumnId, column.columnId, count)
+        if (data) onMoveCard?.(data.cardId, data.sourceColumnId, column.columnId, count, data.version)
       }}
     >
       <StatusIcon status={statusOf(column)} />

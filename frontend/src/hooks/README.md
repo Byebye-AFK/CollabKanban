@@ -30,7 +30,7 @@ The hooks stay thin. REST, socket, and derivation logic lives in
   - `addColumn(boardId, name)` [useBoard.js:addColumn],
     `addCard(payload)` [useBoard.js:addCard] (payload has `columnId`, `title`,
     and optionally `description` and `assignedToUserId`),
-    `moveCard(cardId, sourceColumnId, targetColumnId, targetIndex)`
+    `moveCard(cardId, sourceColumnId, targetColumnId, targetIndex, dragVersion)`
     [useBoard.js:moveCard], `deleteCard(cardId, columnId)`
     [useBoard.js:deleteCard], and `deleteColumn(columnId)`
     [useBoard.js:deleteColumn] all return Promises that reject with the API
@@ -103,14 +103,23 @@ The hooks stay thin. REST, socket, and derivation logic lives in
   When the server replies, the placeholder is replaced by the created entity.
   When the request fails, the placeholder is removed.
   [useBoard.js:addColumn, addCard]
-- **Rollback on failure.** `moveCard`, `deleteCard`, and `deleteColumn` save
-  the current `board` before the optimistic change. If the request fails,
-  they restore that snapshot and rethrow the error.
-  [useBoard.js:moveCard, deleteCard, deleteColumn]
-- **409 on move means a conflict.** If `moveCard` gets `err.status === 409`
-  (optimistic-lock conflict), it also calls `loadBoard(board.boardId)`,
-  because the saved snapshot is stale too. It still rethrows the error.
-  [useBoard.js:moveCard]
+- **Rollback on failure.** `deleteCard` and `deleteColumn` save the current
+  `board` before the optimistic change. If the request fails, they restore
+  that snapshot and rethrow the error. [useBoard.js:deleteCard, deleteColumn]
+- **A refused move puts back only its card**, at the newest place the server
+  is known to hold it, then reloads and rethrows. `BoardPage` shows the
+  server's message (on a 409, that someone else changed the card first).
+  [useBoard.js:moveCard, cardMoves.js:putBack]
+- **A drop carries the version the drag began with** (`moveCard`'s fifth
+  argument), so a change by someone else during the drag is refused rather
+  than overwritten. The card is moved from wherever it is by then.
+  [components/TaskCard.jsx, useBoard.js:moveCard]
+- **Moves of one card are sent one at a time**, each with the version the one
+  before it produced. If one is refused, those waiting are never sent. While a
+  later drop waits, our earlier move's answer or echo only raises the card's
+  version. [useCardMoveQueue.js]
+- **The answer to a move is applied like a message** (the whole card). A server
+  that sends no `columnId` only updates the version. [useBoard.js:takeMove]
 - **Move positions are spaced 1000 apart.** A card moved into an empty column
   gets `1000`. At index 0 it gets the first card's position minus `1000`. At
   the end it gets the last card's position plus `1000`. Between two cards it
@@ -126,6 +135,8 @@ The hooks stay thin. REST, socket, and derivation logic lives in
   refetches. The newest move of each card is laid over later GET answers and
   rollback snapshots that are older than it (`replayMoves`), and a REST answer
   never lowers a card's version. [useBoard.js:connectBoardSocket, withMoves]
+- **A failed silent load is owed.** The next message of any kind, a card move
+  included, loads the board again. [useBoard.js:loadBoard]
 - **Refetches never fight our own writes.** A board fetched while a write is
   in flight, or asked before one was answered, is set aside and fetched again,
   so an optimistic card is never doubled or lost. Older answers are dropped,
@@ -175,8 +186,8 @@ The hooks stay thin. REST, socket, and derivation logic lives in
   - `createColumn` calls `POST /column/create`.
   - `deleteColumn` calls `DELETE /column/{id}`.
   - `createCard` calls `POST /card/create`.
-  - `moveCard` calls `PUT /card/move/{id}`. It sends the version of the card
-    it last saw and stores the version from the response on the card.
+  - `moveCard` calls `PUT /card/move/{id}`. It sends the version the card had
+    when the drag began and applies the card in the response.
   - `deleteCard` calls `DELETE /card/{id}`.
 
   [useBoard.js:useBoard]
