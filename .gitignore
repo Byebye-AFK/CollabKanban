@@ -1,6 +1,6 @@
 .env.txt
 
-frontend/node_modules/
+node_modules/
 target/
 .idea/
 .DS_Store
