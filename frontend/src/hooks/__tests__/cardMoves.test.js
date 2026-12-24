@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { applyMove, isCardMove, replayMoves } from '../cardMoves'
+import { applyMove, isCardMove, putBack, replayMoves } from '../cardMoves'
 
 const card = (cardId, position, version = 1, extra = {}) => ({
   cardId, columnId: 10, title: `Card ${cardId}`, position, version, ...extra,
@@ -120,5 +120,25 @@ describe('replayMoves', () => {
 
     expect(ids(next, 10)).toEqual([101])
     expect(ids(next, 20)).toEqual([200, 100, 201])
+  })
+})
+
+describe('putBack', () => {
+  test('returns a shown card to the place given', () => {
+    expect(ids(putBack(board(), card(100, 500, 3, { columnId: 20 })), 20)).toEqual([100, 200, 201])
+  })
+
+  test('never replaces a card shown at a higher version', () => {
+    const before = board()
+
+    expect(putBack(before, card(100, 500, 2, { columnId: 20 }))).toBe(before)
+  })
+
+  test('brings back a removed card only when asked to', () => {
+    const before = board()
+    const removed = card(999, 500, 1, { columnId: 20 })
+
+    expect(putBack(before, removed)).toBe(before)
+    expect(ids(putBack(before, removed, { isRemoved: true }), 20)).toEqual([999, 200, 201])
   })
 })

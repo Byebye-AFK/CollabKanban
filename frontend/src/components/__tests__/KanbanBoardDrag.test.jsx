@@ -60,3 +60,33 @@ describe('dragging a card that changes under the pointer', () => {
     expect(onMoveCard).toHaveBeenCalledWith(100, 1, 1, 0, 1)
   })
 })
+
+describe('a cancelled drag of a card that moved meanwhile', () => {
+  const inDragMode = () => document.querySelectorAll('.is-dragging-any').length
+
+  test.each([
+    ['the card picked up, though it has left the page', source => source],
+    ['anything else on the page', () => document.body],
+  ])('ends drag mode when dragend comes from %s', (_, from) => {
+    const dataTransfer = transfer()
+    const { rerender } = render(view(board(1), vi.fn()))
+    const source = cardTitle()
+    fireEvent.dragStart(source, { dataTransfer })
+    rerender(view(board(2, 2), vi.fn()))
+    expect(inDragMode()).toBeGreaterThan(0)
+
+    fireEvent.dragEnd(from(source))
+
+    expect(inDragMode()).toBe(0)
+  })
+
+  test('ends drag mode at the next press when no dragend arrives', () => {
+    const { rerender } = render(view(board(1), vi.fn()))
+    fireEvent.dragStart(cardTitle(), { dataTransfer: transfer() })
+    rerender(view(board(2, 2), vi.fn()))
+
+    fireEvent.pointerDown(document.body)
+
+    expect(inDragMode()).toBe(0)
+  })
+})

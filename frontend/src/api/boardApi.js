@@ -113,10 +113,12 @@ export async function createCard(payload) {
  * @param {number} targetColumnId
  * @param {number} position
  * @param {number} [version]
+ * @param {AbortSignal} [signal]
  */
-export async function moveCard(cardId, targetColumnId, position, version) {
+export async function moveCard(cardId, targetColumnId, position, version, signal) {
   return request(`/card/move/${cardId}`, {
     method: 'PUT',
+    signal,
     body: JSON.stringify({
       targetColumnId,
       position,

@@ -85,7 +85,7 @@ the parsed JSON otherwise. [boardApi.js:request]
 - `createColumn(columnPayload)`: `POST /column/create`. [boardApi.js:createColumn]
 - `deleteColumn(columnId)`: `DELETE /column/{columnId}`. [boardApi.js:deleteColumn]
 - `createCard(payload)`: `POST /card/create`. [boardApi.js:createCard]
-- `moveCard(cardId, targetColumnId, position, version)`: `PUT /card/move/{cardId}`
+- `moveCard(cardId, targetColumnId, position, version, signal)`: `PUT /card/move/{cardId}`
   with body `{targetColumnId, position}`, plus `version` when it is not null.
   The server answers 409 if that version is stale. [boardApi.js:moveCard]
 - `deleteCard(cardId)`: `DELETE /card/{cardId}`. [boardApi.js:deleteCard]
@@ -254,8 +254,8 @@ are the ones actually requested.
   members given only as names. Team ids are compared as strings.
   [teamsApi.js:canManageTeam, availableMembers, teamForBoard]
 - **Socket is receive-only.** Writes always go over REST. A subscription is
-  re-attached after every reconnect and then calls `onResync`, because the
-  simple broker cannot replay missed messages. A malformed frame calls
+  attached on the first connect and every reconnect, and then calls
+  `onResync`, because the simple broker cannot replay missed messages. A malformed frame calls
   `onMessage(null)`. `subscribeToBoard` throws if `boardId` is
   null, undefined or `''`, and returns its unsubscribe function without
   waiting for the connection.

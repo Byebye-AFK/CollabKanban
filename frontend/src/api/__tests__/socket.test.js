@@ -188,24 +188,36 @@ describe('reconnect handling', () => {
     expect(onMessage).toHaveBeenCalledTimes(1)
   })
 
-  test('calls onResync after a reconnect, since the broker has no replay', async () => {
+  test('calls onResync again after a reconnect, since the broker has no replay', async () => {
     const { subscribeToBoard } = await loadSocket()
     const onResync = vi.fn()
 
     subscribeToBoard(7, { onResync })
     only().simulateConnect()
+    onResync.mockClear()
     only().simulateDrop()
     only().simulateConnect()
 
     expect(onResync).toHaveBeenCalledTimes(1)
   })
 
-  test('does not call onResync on the first connect, when the caller has just loaded', async () => {
+  test('calls onResync on the first connect, since the caller loaded before it could hear anything', async () => {
     const { subscribeToBoard } = await loadSocket()
     const onResync = vi.fn()
 
     subscribeToBoard(7, { onResync })
     only().simulateConnect()
+
+    expect(onResync).toHaveBeenCalledTimes(1)
+  })
+
+  test('does not call onResync when the socket is already open', async () => {
+    const { subscribeToBoard } = await loadSocket()
+    subscribeToBoard(7, {})
+    only().simulateConnect()
+    const onResync = vi.fn()
+
+    subscribeToBoard(8, { onResync })
 
     expect(onResync).not.toHaveBeenCalled()
   })

@@ -87,11 +87,14 @@ export function replayMoves(board, moves, isReplaced = () => false) {
 }
 
 /**
- * Puts a card that is on the board back to `card`, in its column by position.
- * The board is returned as it was if the card or that column has gone.
+ * Puts `card` in its column by position, replacing what is shown of it. The
+ * board is returned as it was if that column has gone, if the card is shown
+ * at a higher version, or if it is not shown and `isRemoved` is not set.
  */
-export function putBack(board, card) {
-  if (!findCard(board, card.cardId) || !board.columns.some(c => c.columnId === card.columnId)) return board
+export function putBack(board, card, { isRemoved = false } = {}) {
+  const shown = findCard(board, card.cardId)?.card
+  if (shown ? shown.version > card.version : !isRemoved) return board
+  if (!board.columns.some(c => c.columnId === card.columnId)) return board
   return {
     ...board,
     columns: board.columns.map(column => {

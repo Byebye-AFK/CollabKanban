@@ -7,6 +7,8 @@ const noop = () => {}
 const loads = vi.fn()
 const connects = vi.fn()
 const moves = vi.fn()
+const cardDeletes = vi.fn()
+const columnDeletes = vi.fn()
 
 vi.mock('../../hooks/useBoard', () => ({
   useBoard: () => ({
@@ -20,8 +22,8 @@ vi.mock('../../hooks/useBoard', () => ({
     addColumn: noop,
     addCard: noop,
     moveCard: moves,
-    deleteCard: noop,
-    deleteColumn: noop,
+    deleteCard: cardDeletes,
+    deleteColumn: columnDeletes,
     editCard: noop,
     changeColumnType: noop,
     setKanbanMode: noop,
@@ -306,5 +308,29 @@ describe('BoardPage and a refused move', () => {
     })
 
     expect(screen.getByText('Someone else changed this card first.')).toBeInTheDocument()
+  })
+})
+
+describe('BoardPage and a delete that did not happen', () => {
+  test('says why for a card', async () => {
+    cardDeletes.mockRejectedValueOnce(new Error('Card kept.'))
+    renderPage({ canEdit: true })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete card' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirm delete card' })) })
+
+    expect(screen.getByText('Card kept.')).toBeInTheDocument()
+  })
+
+  test('says why for a column', async () => {
+    columnDeletes.mockRejectedValueOnce(new Error('The column was not deleted.'))
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderPage({ canEdit: true })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Column options for Ready' }))
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Delete column' })) })
+
+    expect(screen.getByText('The column was not deleted.')).toBeInTheDocument()
+    vi.restoreAllMocks()
   })
 })

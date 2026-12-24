@@ -157,6 +157,22 @@ export default function BoardPage({
     }
   }, [moveCard])
 
+  const handleDeleteCard = useCallback(async (...args) => {
+    try {
+      await deleteCard(...args)
+    } catch (err) {
+      setNotice(err.message || 'Could not delete the card')
+    }
+  }, [deleteCard])
+
+  const handleDeleteColumn = useCallback(async (columnId) => {
+    try {
+      await deleteColumn(columnId)
+    } catch (err) {
+      setNotice(err.message || 'Could not delete the column')
+    }
+  }, [deleteColumn])
+
   const toggleColumn = useCallback(
     (columnId) => setHiddenIds(toggleHidden(boardId, columnId)),
     [boardId]
@@ -247,8 +263,8 @@ export default function BoardPage({
         onCreateColumnOpen={setCreateColumnOpen}
         onAddColumn={handleAddColumn}
         onAddCard={addCard}
-        onDeleteCard={deleteCard}
-        onDeleteColumn={deleteColumn}
+        onDeleteCard={handleDeleteCard}
+        onDeleteColumn={handleDeleteColumn}
         onHideColumn={toggleColumn}
         onChangeColumnType={handleChangeColumnType}
         onShowColumn={toggleColumn}

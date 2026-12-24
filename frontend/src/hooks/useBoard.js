@@ -14,8 +14,34 @@ import {
   subscribeToBoard,
   subscribeToConnection,
 } from '../api/socket'
+import { readToken } from '../api/client'
 import { findCard, hearMove, isCardMove, putBack, replayMoves } from './cardMoves'
-import { useCardMoveQueue } from './useCardMoveQueue'
+import { cardQueue as queue } from './cardQueue'
+
+/** How long a move may take before it is given up. */
+export const MOVE_TIMEOUT_MS = 10000
+
+const COLUMN_KEPT = 'The column was not deleted: a card in it could not be moved out.'
+
+/** Nothing held back is sent once its owner has signed out. */
+function asSignedIn(owner, send) {
+  if (readToken() !== owner) throw new Error('You are no longer signed in, so this was not saved.')
+  return send()
+}
+
+/** One move request, which cannot hold up the writes behind it for ever. */
+function sendMove(cardId, columnId, position, version) {
+  const abort = new AbortController()
+  let timer
+  const tooLong = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error('Moving the card took too long. Check your connection and try again.'))
+      abort.abort()
+    }, MOVE_TIMEOUT_MS)
+  })
+  return Promise.race([apiMoveCard(cardId, columnId, position, version, abort.signal), tooLong])
+    .finally(() => clearTimeout(timer))
+}
 
 /**
  * useBoard
@@ -60,9 +86,6 @@ export function useBoard() {
   // rollback snapshot can be older than a move already shown, so the moves
   // are laid over both; card versions make that safe to repeat.
   const movesRef = useRef({ boardId: null, byCard: new Map() })
-  // Our own moves not yet answered.
-  const queue = useCardMoveQueue()
-
   /** Keeps the newest move of each card of one board. */
   const remember = useCallback((boardId, move) => {
     if (movesRef.current.boardId !== String(boardId)) {
@@ -77,7 +100,7 @@ export function useBoard() {
     return moves.boardId === String(data.boardId)
       ? replayMoves(data, moves.byCard.values(), queue.isReplaced)
       : data
-  }, [queue])
+  }, [])
 
   /**
    * @param {number} boardId
@@ -174,7 +197,13 @@ export function useBoard() {
     const { board: next, result } = hearMove(shown, move, queue.isReplaced)
     if (next !== shown) setBoard(next)
     return result === 'gap' || result === 'unknown'
-  }, [queue, remember, setBoard])
+  }, [remember, setBoard])
+
+  /** The newer of a card as last confirmed and as last heard of. */
+  const newestKnown = useCallback((cardId, confirmed) => {
+    const heard = movesRef.current.byCard.get(cardId)
+    return heard?.version > confirmed?.version ? { ...confirmed, ...heard } : confirmed
+  }, [])
 
   // ── Connect Board Socket ─────────────────────────────────
   // Subscribes to live broadcasts for a board. Safe to call repeatedly with
@@ -190,9 +219,9 @@ export function useBoard() {
     socketBoardIdRef.current = boardId
 
     // Apart from a card move, a broadcast only says something changed; the
-    // refetch is what makes this client agree with the server. A reconnect
-    // means broadcasts were missed outright — the backend's simple broker
-    // cannot replay them.
+    // refetch is what makes this client agree with the server. A connection
+    // that opens or reopens means broadcasts may have been missed outright —
+    // the backend's simple broker cannot replay them.
     const refetch = () => {
       loadBoard(boardId, { silent: true })
       onChangeRef.current?.(boardId)
@@ -383,6 +412,7 @@ if (found && targetColumn) {
 }
 
 const boardId = shown.boardId
+const owner = readToken()
 const isStillOpen = () => String(fetchRef.current.boardId) === String(boardId)
 
 // REST write: it stays behind JwtFilter and returns a status we can act
@@ -394,13 +424,16 @@ let isRefused = false
 try {
   await queue.move({
     cardId,
+    boardId,
+    owner,
     columnId: targetColumnId,
     position: newPosition,
     version,
     card: found && { ...found.card, columnId: found.column.columnId },
   }, {
     write,
-    send: (sentVersion) => apiMoveCard(cardId, targetColumnId, newPosition, sentVersion),
+    send: (sentVersion) => asSignedIn(owner,
+      () => sendMove(cardId, targetColumnId, newPosition, sentVersion)),
 
     onSaved: (saved) => {
       if (!isStillOpen()) return
@@ -424,10 +457,9 @@ try {
     // the newest place known for it; the reload shows the rest.
     onRefused: (confirmed) => {
       if (!isStillOpen()) return
-      const heard = movesRef.current.byCard.get(cardId)
-      const truth = heard?.version > confirmed?.version ? { ...confirmed, ...heard } : confirmed
+      const truth = newestKnown(cardId, confirmed)
       if (truth) setBoard(prev => putBack(prev, truth))
-      isRefused = true
+      isRefused = readToken() === owner
     },
   })
 } catch (err) {
@@ -436,11 +468,15 @@ try {
   throw err
 }
 
-}, [loadBoard, queue, setBoard, takeMove, write])
+}, [loadBoard, newestKnown, setBoard, takeMove, write])
 
   // ── Delete Card ───────────────────────────────────────────
+  // Waits for the card's own moves, and is called off if one is refused.
   const deleteCard = useCallback(async (cardId, columnId) => {
-    const snapshot = board
+    const shown = boardRef.current
+    const { boardId } = shown
+    const owner = readToken()
+    const card = findCard(shown, cardId)?.card
 
     // Optimistic: remove card immediately
     setBoard(prev => ({
@@ -452,51 +488,91 @@ try {
       ),
     }))
 
-    try {
-      await write(() => apiDeleteCard(cardId))
-    } catch (err) {
-      restore(snapshot)
-      throw err
-    }
-  }, [board, restore, write])
+    await write(() => queue.remove(
+      { cardId, boardId, owner, card: card && { ...card, columnId } },
+      () => asSignedIn(owner, () => apiDeleteCard(cardId)),
+      // Only this card comes back; the reload shows the rest.
+      (confirmed) => {
+        if (fetchRef.current.boardId !== boardId) return
+        const truth = newestKnown(cardId, confirmed)
+        if (truth) setBoard(prev => putBack(prev, truth, { isRemoved: true }))
+        loadBoard(boardId, { silent: true })
+      },
+    ))
+  }, [loadBoard, newestKnown, setBoard, write])
 
+  // ── Delete Column ─────────────────────────────────────────
+  // Deleting a column deletes its cards, so the request must not overtake a
+  // move that takes a card out of it.
   const deleteColumn = useCallback(async (columnId) => {
 
     console.log("Delete Column hook called",columnId)
-  const snapshot = board
+    const snapshot = board
+    const owner = readToken()
+    const moves = queue.movesSettled(snapshot.boardId)
+    // Where the cards whose move failed are, as far as is known.
+    let back = []
 
-  setBoard(prev => ({
-    ...prev,
-    columns: prev.columns.filter(
-      col => col.columnId !== columnId
-    )
-  }))
+    setBoard(prev => ({
+      ...prev,
+      columns: prev.columns.filter(
+        col => col.columnId !== columnId
+      )
+    }))
 
-  try {
+    const send = () => asSignedIn(owner, () => apiDeleteColumn(columnId))
+    const sendAfterMoves = async () => {
+      const failed = await moves
+      if (failed.length > 0) {
+        back = failed.map(f => newestKnown(f.cardId, f.confirmed)).filter(Boolean)
+        // What is on screen may not say where a teammate has put a card.
+        const fresh = await asSignedIn(owner, () => getBoard(snapshot.boardId))
+          .catch(() => { throw new Error(COLUMN_KEPT) })
+        const column = fresh.columns.find(c => c.columnId === columnId)
+        const kept = (column?.cards ?? []).filter(c => failed.some(f => f.cardId === c.cardId))
+        back = [...back, ...kept.map(c => ({ ...c, columnId }))]
+        // A move without an answer may still put its card in this column.
+        if (kept.length > 0 || failed.some(f => f.isUnknown)) throw new Error(COLUMN_KEPT)
+      }
+      return send()
+    }
 
-    await write(() => apiDeleteColumn(columnId))
-
-  } catch (err) {
-
-    restore(snapshot)
-    throw err
-
-  }
-
-}, [board, restore, write])
+    try {
+      await write(moves ? sendAfterMoves : send)
+    } catch (err) {
+      restore(back.reduce((next, c) => putBack(next, c, { isRemoved: true }), snapshot))
+      throw err
+    }
+  }, [board, newestKnown, restore, setBoard, write])
 
   // ── Edit Card ─────────────────────────────────────────────
-  // Not optimistic: the form stays open until the server has answered.
+  // Not optimistic: the form stays open until the server has answered. It
+  // takes its turn behind the card's moves.
   const editCard = useCallback(async (cardId, changes) => {
+    const shown = boardRef.current
+    const boardId = shown?.boardId
+    const owner = readToken()
+    const found = shown && findCard(shown, cardId)
     try {
-      const saved = await write(() => apiUpdateCard(cardId, changes))
+      const saved = await write(() => queue.edit(
+        { cardId, boardId, owner, card: found && { ...found.card, columnId: found.column.columnId } },
+        changes.version,
+        (version) => asSignedIn(owner, () => apiUpdateCard(cardId, { ...changes, version })),
+      ))
+      // What the server now holds, should a later move be refused.
+      if (isCardMove(saved) && fetchRef.current.boardId === boardId) remember(boardId, saved)
+      // A drop made meanwhile keeps the card where it was put.
+      const isMoving = queue.isMoving(cardId)
       setBoard(prev => ({
         ...prev,
         columns: prev.columns.map(col => ({
           ...col,
-          cards: col.cards.map(c =>
-            c.cardId === cardId && !(c.version > saved.version) ? { ...c, ...saved } : c
-          ),
+          cards: col.cards.map(c => {
+            if (c.cardId !== cardId || c.version > saved.version) return c
+            return isMoving
+              ? { ...c, ...saved, columnId: c.columnId, position: c.position }
+              : { ...c, ...saved }
+          }),
         })),
       }))
       return saved
@@ -505,7 +581,7 @@ try {
       if (err.status === 409) loadBoard(fetchRef.current.boardId, { silent: true })
       throw err
     }
-  }, [write, loadBoard])
+  }, [write, loadBoard, remember, setBoard])
 
   // ── Column type ───────────────────────────────────────────
   const changeColumnType = useCallback(async (columnId, type) => {

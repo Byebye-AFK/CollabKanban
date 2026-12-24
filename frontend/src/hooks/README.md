@@ -103,21 +103,37 @@ The hooks stay thin. REST, socket, and derivation logic lives in
   When the server replies, the placeholder is replaced by the created entity.
   When the request fails, the placeholder is removed.
   [useBoard.js:addColumn, addCard]
-- **Rollback on failure.** `deleteCard` and `deleteColumn` save the current
-  `board` before the optimistic change. If the request fails, they restore
-  that snapshot and rethrow the error. [useBoard.js:deleteCard, deleteColumn]
+- **Rollback on failure.** A failed `deleteColumn` restores the board as it
+  was before and reloads; a failed `deleteCard` puts back only that card. Both
+  rethrow, and `BoardPage` shows why. [useBoard.js:deleteCard, deleteColumn]
+- **Deletes wait for moves.** A column or card goes from the screen at once,
+  but `deleteColumn` sends only after every unanswered move on the board is
+  settled, and `deleteCard` after the card's own. If a card's move was refused,
+  its delete is not sent. A column is not deleted if a fresh GET shows that a
+  card whose move failed is still in it, the GET fails, or a move got no
+  answer, since the server may still make it.
+  [useBoard.js:deleteCard, deleteColumn, cardQueue.js:movesSettled]
 - **A refused move puts back only its card**, at the newest place the server
   is known to hold it, then reloads and rethrows. `BoardPage` shows the
   server's message (on a 409, that someone else changed the card first).
-  [useBoard.js:moveCard, cardMoves.js:putBack]
+  A card shown at a higher version is never replaced, and a saved edit counts
+  as known. [useBoard.js:moveCard, cardMoves.js:putBack]
 - **A drop carries the version the drag began with** (`moveCard`'s fifth
   argument), so a change by someone else during the drag is refused rather
   than overwritten. The card is moved from wherever it is by then.
   [components/TaskCard.jsx, useBoard.js:moveCard]
-- **Moves of one card are sent one at a time**, each with the version the one
-  before it produced. If one is refused, those waiting are never sent. While a
+- **Writes to one card are sent one at a time** (moves, edits, delete), each
+  with the version the one before it produced. If a move is refused, those
+  waiting are never sent; a failed edit holds nothing back, and an edit is
+  carried only past our own changes, so someone else's still conflicts. While a
   later drop waits, our earlier move's answer or echo only raises the card's
-  version. [useCardMoveQueue.js]
+  version. [cardQueue.js]
+- **The queue is shared by the whole app**, so it outlives a board view. Nothing
+  waiting is sent once the person who made it has signed out. The browser asks
+  before closing while a move is unanswered. [cardQueue.js, useBoard.js:asSignedIn]
+- **A move not answered in `MOVE_TIMEOUT_MS = 10000`** is aborted and treated as
+  failed, with a reload, since the server may have applied it.
+  [useBoard.js:sendMove]
 - **The answer to a move is applied like a message** (the whole card). A server
   that sends no `columnId` only updates the version. [useBoard.js:takeMove]
 - **Move positions are spaced 1000 apart.** A card moved into an empty column
@@ -131,8 +147,8 @@ The hooks stay thin. REST, socket, and derivation logic lives in
   `position` and `version` is put on the board by `cardMoves.js:applyMove`. A
   version already held is ignored, the next one applies with no refetch, and a
   skipped one applies and also refetches silently. An unknown card or column,
-  no board, missing fields, any other message, or a resync after a reconnect
-  refetches. The newest move of each card is laid over later GET answers and
+  no board, missing fields, any other message, or a resync when the
+  connection opens or reopens refetches. The newest move of each card is laid over later GET answers and
   rollback snapshots that are older than it (`replayMoves`), and a REST answer
   never lowers a card's version. [useBoard.js:connectBoardSocket, withMoves]
 - **A failed silent load is owed.** The next message of any kind, a card move
