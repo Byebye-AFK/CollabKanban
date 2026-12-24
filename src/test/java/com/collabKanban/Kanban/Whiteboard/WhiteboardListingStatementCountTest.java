@@ -20,7 +20,10 @@ class WhiteboardListingStatementCountTest extends WhiteboardFixture {
         Statistics stats = emf.unwrap(SessionFactory.class).getStatistics();
         stats.setStatisticsEnabled(true);
         stats.clear();
-        assertEquals(expected, list().size());
+        var whole = whiteboard.list(boardId);
+        assertEquals(2 * expected, whole.items().size());
+        assertEquals(expected, whole.shapes().size());
+        assertEquals(2 * expected, whole.arrows().size());
         return stats.getPrepareStatementCount();
     }
 
@@ -30,8 +33,13 @@ class WhiteboardListingStatementCountTest extends WhiteboardFixture {
         seed(teamId, author, com.collabKanban.Kanban.Team.TeamRole.MEMBER);
         signIn(author);
         Long id = addOne("t" + n).id();
-        moveCard(whiteboard.push(id).card().getCardId(),
-                newColumn(boardId, "c" + n, com.collabKanban.Kanban.Boards.ColumnType.DONE));
+        Long column = newColumn(boardId, "c" + n, com.collabKanban.Kanban.Boards.ColumnType.DONE);
+        moveCard(whiteboard.push(id).card().getCardId(), column);
+        // A placed card, a shape and arrows alongside.
+        Long placed = placeCard(boardId, newCard(column, "placed" + n)).getFirst().id();
+        Long shape = addShape(boardId);
+        addArrow(boardId, atTask(id), atShape(shape));
+        addArrow(boardId, atShape(shape), atTask(placed));
     }
 
     @Test
@@ -44,6 +52,7 @@ class WhiteboardListingStatementCountTest extends WhiteboardFixture {
         long many = statementsForListing(12);
 
         System.out.println("whiteboard listing statements: 1 task=" + one + ", 12 tasks=" + many);
+        org.junit.jupiter.api.Assertions.assertTrue(many <= 8, "statements: " + many);
         assertEquals(one, many);
     }
 }

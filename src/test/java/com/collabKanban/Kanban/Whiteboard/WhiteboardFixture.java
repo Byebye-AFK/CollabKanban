@@ -52,6 +52,12 @@ abstract class WhiteboardFixture {
     @Autowired UserService userService;
     @Autowired WhiteboardService whiteboard;
     @Autowired WhiteboardRepo itemRepo;
+    @Autowired WhiteboardShapeRepo shapeRepo;
+    @Autowired CardPlacementService placement;
+    @Autowired LayoutService layoutService;
+    @Autowired ShapeService shapeService;
+    @Autowired ArrowService arrowService;
+    @Autowired RemovalService removalService;
     @Autowired UserRepo userRepo;
     @Autowired TeamRepo teamRepo;
     @Autowired TeamMemberRepo teamMemberRepo;
@@ -140,6 +146,29 @@ abstract class WhiteboardFixture {
 
     Item addOne(String name) {
         return add(boardId, name).getFirst();
+    }
+
+    Long addShape(Long board) {
+        return shapeService.create(board, new CreateShapesReq(List.of(
+                new NewShape("NOTE", 0, 0, 200, 100, null, null)))).shapes().getFirst().id();
+    }
+
+    Long addArrow(Long board, End from, End to) {
+        return arrowService.create(board, new CreateArrowsReq(List.of(new NewArrow(
+                new EndRef(from.type().name(), from.id()), new EndRef(to.type().name(), to.id())))))
+                .arrows().getFirst().id();
+    }
+
+    static End atTask(Long id) {
+        return new End(EndType.ITEM, id);
+    }
+
+    static End atShape(Long id) {
+        return new End(EndType.SHAPE, id);
+    }
+
+    List<Item> placeCard(Long board, Long cardId) {
+        return placement.place(board, new PlaceCardsReq(List.of(new PlacedCard(cardId, 0, 0)))).items();
     }
 
     List<Item> list() {

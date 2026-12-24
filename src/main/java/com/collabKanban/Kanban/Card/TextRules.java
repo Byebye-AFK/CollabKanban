@@ -35,17 +35,23 @@ public final class TextRules {
 
     /** The description, or null when there is nothing in it. Newlines and tabs are the only control characters. */
     public static String description(String value) {
+        String text = text(value, "Descriptions can be up to " + MAX_DESCRIPTION + " characters");
+        return text.isBlank() ? null : text;
+    }
+
+    /** Multi-line text of up to {@link #MAX_DESCRIPTION} characters, kept as typed; "" for null. */
+    public static String text(String value, String tooLongMessage) {
         if (value == null) {
-            return null;
+            return "";
         }
         String text = value.replace("\r\n", "\n").replace('\r', '\n');
         if (text.chars().anyMatch(c -> Character.isISOControl(c) && c != '\n' && c != '\t')) {
             throw badRequest(UNSAVABLE);
         }
         if (length(text) > MAX_DESCRIPTION) {
-            throw badRequest("Descriptions can be up to " + MAX_DESCRIPTION + " characters");
+            throw badRequest(tooLongMessage);
         }
-        return text.isBlank() ? null : text;
+        return text;
     }
 
     /** Whether a character shows at all: a name of only zero-width or filler characters would look empty. */

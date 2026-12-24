@@ -3,19 +3,11 @@ package com.collabKanban.Kanban.Whiteboard;
 import com.collabKanban.Kanban.Boards.ColumnType;
 import com.collabKanban.Kanban.UserSpace.Users;
 import com.collabKanban.Kanban.Whiteboard.WhiteboardDtos.*;
-import com.collabKanban.Kanban.authentication.JwtService;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
@@ -25,65 +17,9 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The whiteboard and card-edit endpoints over real HTTP against Postgres, live messages included. */
-class WhiteboardIntegrationTest extends WhiteboardFixture {
+class WhiteboardIntegrationTest extends WhiteboardHttpFixture {
 
-    @LocalServerPort
-    int port;
-
-    @Autowired JwtService jwtService;
-    @MockitoSpyBean SimpMessagingTemplate broker;
-
-    private final HttpClient http = HttpClient.newHttpClient();
-    private final JsonMapper mapper = JsonMapper.builder().build();
-
-    private record Reply(int status, JsonNode body) {
-        String message() {
-            return body.get("message").asString();
-        }
-    }
-
-    private Reply send(Users caller, String method, String path, String json) {
-        try {
-            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                    .method(method, json == null ? HttpRequest.BodyPublishers.noBody()
-                            : HttpRequest.BodyPublishers.ofString(json));
-            if (caller != null) {
-                b.header("Authorization", "Bearer " + jwtService.generateToken(caller));
-            }
-            if (json != null) {
-                b.header("Content-Type", "application/json");
-            }
-            HttpResponse<String> r = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
-            return new Reply(r.statusCode(), r.body().isEmpty() ? null : mapper.readTree(r.body()));
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private String tasks(Object... tasks) {
-        return mapper.writeValueAsString(Map.of("tasks", List.of(tasks)));
-    }
-
-    private String board() {
-        return "/board/" + boardId + "/whiteboard";
-    }
-
-    /** The messages sent to this board's topic since the last call. */
-    private List<Object> messages() {
-        List<Object> sent = Mockito.mockingDetails(broker).getInvocations().stream()
-                // Two arguments only: the template's own onward call to its three-argument form is recorded too.
-                .filter(i -> i.getMethod().getName().equals("convertAndSend") && i.getArguments().length == 2)
-                .filter(i -> ("/topic/board/" + boardId).equals(i.getArgument(0)))
-                .map(i -> (Object) i.getArgument(1))
-                .toList();
-        Mockito.clearInvocations(broker);
-        return sent;
-    }
-
-    private static final Map<String, String> CARDS = Map.of("change", "cards");
-    private static final Map<String, String> WHITEBOARD = Map.of("change", "whiteboard");
-
-    // ── Shapes ───────────────────────────────────────────────
+    // ── Response shape ───────────────────────────────────────
 
     @Test
     void listAndItemsHaveTheContractShape() {

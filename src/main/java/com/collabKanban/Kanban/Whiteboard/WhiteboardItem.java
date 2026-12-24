@@ -47,6 +47,13 @@ public class WhiteboardItem {
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
+    // Set on insert, then only by WhiteboardLayoutRepo, so that saving an edit can never put a task back.
+    @Column(nullable = false, updatable = false)
+    private int x;
+
+    @Column(nullable = false, updatable = false)
+    private int y;
+
     @Version
     private Long version;
 }

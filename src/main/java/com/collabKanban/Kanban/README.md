@@ -22,8 +22,8 @@ request/response types, error mapping, security and STOMP messaging.
     services and `BoardMapper`. `/board/**`, `/column/**`.
   - [`Card`](./Card/README.md): the `Card` entity with `@Version`, card CRUD
     and move, and the after-commit STOMP broadcast. `/card/**`.
-  - [`Whiteboard`](./Whiteboard/README.md): a board's shared task list and push-to-card.
-    `/board/{boardId}/whiteboard`, `/whiteboard/**`.
+  - [`Whiteboard`](./Whiteboard/README.md): a board's shared canvas of tasks, placed cards, shapes and arrows,
+    with push-to-card. `/board/{boardId}/whiteboard/**`, `/whiteboard/**`.
   - [`DTO`](./DTO/README.md): request bodies.
   - [`Response`](./Response/README.md): response shapes (Workspace → Board →
     Column → Card nesting).
@@ -67,7 +67,7 @@ request/response types, error mapping, security and STOMP messaging.
   `orphanRemoval=true`. Deleting a workspace removes everything under it.
   Whiteboard tasks are not mapped as associations: the database removes them
   with their board and clears their card when it is deleted.
-- `Card` and `WhiteboardItem` (like `Team` and `Workspace`) have optimistic
+- `Card`, `WhiteboardItem` and `WhiteboardShape` (like `Team` and `Workspace`) have optimistic
   locking. A card move or edit returns 409 when the client's `version` is
   stale, or when two overlap on the server.
 - Controllers return 200 with the body. Every failure is a
@@ -105,6 +105,9 @@ request/response types, error mapping, security and STOMP messaging.
 
 - `V6__whiteboard.sql` adds `whiteboard_item` and widens `card.description` to
   `text` with a 2000-character check. Release the backend before the frontend.
+- `V7__whiteboard_canvas.sql` adds `whiteboard_item.x`/`y` (existing tasks laid out in a grid, five to a row, in list
+  order) and the tables `whiteboard_shape` and `whiteboard_arrow`. Additive, so the previous backend keeps working
+  during the rollout. Release the backend before the frontend.
 
 ## Releasing per-team roles
 V2 is a one-way data migration: workspace OWNER/ADMIN become MANAGER (the first

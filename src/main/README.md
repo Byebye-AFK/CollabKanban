@@ -54,7 +54,7 @@ React SPA ──REST + Bearer JWT──▶ Controllers ─▶ Services ─▶ JP
   - optimistic-lock failures to 409;
   - `EntityNotFoundException` to 404;
   - constraint violations to 409.
-- Card moves and edits and whiteboard task edits carry an optional `version`,
+- Card moves and edits and whiteboard task and shape edits carry an optional `version`,
   and a stale one gets 409.
 - Columns and cards are returned sorted by `position`.
 - Ownership cascades `Workspace` → `Board` → `Colum` → `Card`.
