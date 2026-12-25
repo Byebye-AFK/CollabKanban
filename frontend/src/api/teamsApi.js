@@ -159,6 +159,31 @@ export function withTeamMembers(workspace, teamId, people = []) {
 }
 
 /**
+ * The workspace with one person taken off one team, without mutating the
+ * input. Returns the same workspace when they were not on it.
+ *
+ * People belong to a workspace through its teams or by managing it, so
+ * someone off their last team is no longer among its people either: the
+ * server would refuse to add them, and they come back by invite.
+ */
+export function withoutTeamMember(workspace, teamId, userId) {
+  const team = (workspace?.teams || []).find(t => String(t.id) === String(teamId))
+  const members = (team?.members || []).filter(m => m.userId !== userId)
+  if (!team || members.length === (team.members || []).length) return workspace
+
+  const teams = workspace.teams.map(t =>
+    t === team ? { ...t, members, memberCount: Math.max(0, (t.memberCount ?? 0) - 1) } : t,
+  )
+  const has = list => (list || []).some(p => p.userId === userId)
+  const stays = has(workspace.managers) || teams.some(t => has(t.members))
+  return {
+    ...workspace,
+    teams,
+    people: stays ? workspace.people : (workspace.people || []).filter(p => p.userId !== userId),
+  }
+}
+
+/**
  * Who a card on a team's board can be given to: the team's members and the
  * workspace's managers, each once, by name.
  */

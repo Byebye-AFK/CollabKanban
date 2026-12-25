@@ -194,7 +194,8 @@ are the ones actually requested.
   `{teamName, workSpaceId}`. [teamsApi.js:createTeam]
 - `teamForBoard(workspace, teamId)` and
   `withTeamMembers(workspace, teamId, people)` resolve a board's team and add
-  members to it locally. [teamsApi.js:teamForBoard, withTeamMembers]
+  members to it locally; `withoutTeamMember(workspace, teamId, userId)` takes one
+  off, and out of the workspace's people if that was their last team. [teamsApi.js:teamForBoard, withTeamMembers, withoutTeamMember]
 
 ## Invariants
 

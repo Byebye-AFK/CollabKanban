@@ -88,7 +88,7 @@ export default function BoardPage({
 
   // The board only carries its team's id; the team itself comes from the
   // workspace the board was opened in.
-  const { team, canManage, addMembers: addTeamMembers } = useBoardTeam(workspace, board?.teamId)
+  const { team, canManage, addMembers: addTeamMembers, removeMember: removeTeamMember } = useBoardTeam(workspace, board?.teamId)
   const [addingPeople, setAddingPeople] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [sharing, setSharing] = useState(false)
@@ -118,12 +118,17 @@ export default function BoardPage({
   const people = useMemo(() => assignablePeople(team, workspace), [team, workspace])
 
   // The Kanban limits follow the team size, which only the server counts,
-  // so a bigger team means reloading the board for its new limits.
+  // so a change in who is on it means reloading the board for its new limits.
   const addMembers = useCallback(async (userIds, role) => {
     const result = await addTeamMembers(userIds, role)
     if (result?.added?.length > 0) loadBoard(boardId, { silent: true })
     return result
   }, [addTeamMembers, loadBoard, boardId])
+
+  const removeMember = useCallback(async (userId) => {
+    await removeTeamMember(userId)
+    loadBoard(boardId, { silent: true })
+  }, [removeTeamMember, loadBoard, boardId])
 
   // The modal collects a name and type; the hook wants the board it belongs to.
   const handleAddColumn = useCallback(
@@ -318,6 +323,9 @@ export default function BoardPage({
           <BoardMembers
             teamName={team.name}
             members={team.members}
+            me={team.me}
+            selfEmail={user?.email}
+            onRemove={canManage ? removeMember : undefined}
             onAddPeople={canManage ? () => setAddingPeople(true) : undefined}
             addPeopleDisabledReason={canManage ? undefined : REASONS.addPeople}
           />

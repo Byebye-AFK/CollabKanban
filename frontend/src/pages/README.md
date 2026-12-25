@@ -56,7 +56,7 @@ All pages are default exports.
 - **Only its own board.** A loaded board whose `boardId` is not the page's is neither shown nor acted on [BoardPage.jsx:board]
 - **Board lifecycle.** When `boardId` changes, `BoardPage` calls `loadBoard(boardId)` and `connectBoardSocket(boardId, onBoardMessage)`, so one socket subscription serves both (a card move refetches the whiteboard only through `whiteboard.refreshForCard`), and re-reads `getHidden(boardId)`. Cleanup calls `disconnectBoardSocket()` [BoardPage.jsx:useEffect]
 - **Offline indicator.** An "Offline" status is shown only when `!isLive` [BoardPage.jsx:brd-live-off]
-- **Board team management.** "Add people" is offered only when `canManage` from `useBoardTeam(workspace, board?.teamId)` is true [BoardPage.jsx:BoardMembers]
+- **Board team management.** "Add people" and Remove are offered only when `canManage` from `useBoardTeam(workspace, board?.teamId)` is true [BoardPage.jsx:BoardMembers]
 - **Board title fallback order:** `board.name` → `boardName` prop → `` `Board ${boardId}` `` → `'Board'` [BoardPage.jsx:title]
 
 ## Side Effects
