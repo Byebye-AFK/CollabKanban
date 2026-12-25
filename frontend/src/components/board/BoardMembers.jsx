@@ -59,10 +59,13 @@ export default function BoardMembers({
     setError(null)
     try {
       await onRemove(person.userId)
-      // The button that had focus went with the row.
-      triggerRef.current?.focus()
+      // The button that had focus went with the row. Focus that has since
+      // moved elsewhere on the page stays there.
+      const focused = document.activeElement
+      if (focused === document.body || rootRef.current?.contains(focused)) triggerRef.current?.focus()
     } catch (err) {
       setError(err.message || 'Could not remove this person.')
+      setOpen(true)
     } finally {
       setBusy(false)
     }

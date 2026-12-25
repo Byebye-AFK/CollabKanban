@@ -6,6 +6,7 @@ import {
   withTeamMembers,
   withoutTeamMember,
 } from '../api/teamsApi'
+import { updateCachedWorkspace } from '../api/dashboardApi'
 import { canManageTeam } from '../api/capabilities'
 import { DEFAULT_TEAM_ROLE } from '../api/roleLabels'
 
@@ -29,28 +30,39 @@ export function useBoardTeam(workspace, teamId) {
   const team = useMemo(() => teamForBoard(current, teamId), [current, teamId])
   const canManage = team !== null && canManageTeam(team)
 
+  // The cached copy changes too: the sidebar and back/forward open boards
+  // from it, and would otherwise bring the old team back.
+  const change = useCallback((apply) => {
+    setLocal(prev => ({
+      source: workspace,
+      value: apply(prev.source === workspace ? prev.value : workspace),
+    }))
+    updateCachedWorkspace(workspace.workspaceId, apply)
+  }, [workspace])
+
   const addMembers = useCallback(async (userIds, role = DEFAULT_TEAM_ROLE) => {
     const result = await addTeamMembers(team.id, userIds, role)
     if (result.added.length > 0) {
       const people = team.workspacePeople
         .filter(p => result.added.includes(p.userId))
         .map(p => ({ ...p, role }))
-      setLocal(prev => {
-        const base = prev.source === workspace ? prev.value : workspace
-        return { source: workspace, value: withTeamMembers(base, team.id, people) }
-      })
+      change(ws => withTeamMembers(ws, team.id, people))
     }
     return result
-  }, [team, workspace])
+  }, [team, change])
 
-  /** Rejects with the server's message, leaving the team as it was. */
+  /**
+   * Rejects with the server's message, leaving the team as it was. A 404
+   * means they were already off the team, which is what was asked for.
+   */
   const removeMember = useCallback(async (userId) => {
-    await removeTeamMember(team.id, userId)
-    setLocal(prev => {
-      const base = prev.source === workspace ? prev.value : workspace
-      return { source: workspace, value: withoutTeamMember(base, team.id, userId) }
-    })
-  }, [team, workspace])
+    try {
+      await removeTeamMember(team.id, userId)
+    } catch (err) {
+      if (err.status !== 404) throw err
+    }
+    change(ws => withoutTeamMember(ws, team.id, userId))
+  }, [team, change])
 
   return { team, canManage, addMembers, removeMember }
 }

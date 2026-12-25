@@ -7,8 +7,11 @@ vi.mock('../../api/teamsApi', async (importOriginal) => ({
   removeTeamMember: vi.fn(),
 }))
 
+vi.mock('../../api/dashboardApi', () => ({ updateCachedWorkspace: vi.fn() }))
+
 import { useBoardTeam } from '../useBoardTeam'
 import { addTeamMembers, removeTeamMember, availableMembers } from '../../api/teamsApi'
+import { updateCachedWorkspace } from '../../api/dashboardApi'
 
 const sara = { userId: 11, name: 'Sara Nolan', email: 'sara@example.com' }
 const dan = { userId: 12, name: 'Dan Kite', email: 'dan@example.com' }
@@ -140,6 +143,30 @@ describe('useBoardTeam', () => {
     expect(result.current.team.memberCount).toBe(1)
     expect(availableMembers(result.current.team)).toEqual(offered)
     expect(ws.teams[0].members).toEqual([sara, dan])
+  })
+
+  test('updates the cached workspace, so another board does not bring back the old team', async () => {
+    removeTeamMember.mockResolvedValue({})
+    addTeamMembers.mockResolvedValue({ added: [12], failed: [] })
+    const { result } = renderHook(() => useBoardTeam(ws, 7))
+
+    await act(() => result.current.removeMember(11))
+    const [id, remove] = updateCachedWorkspace.mock.lastCall
+    expect(id).toBe(1)
+    expect(remove(ws).teams[0].members).toEqual([])
+
+    await act(() => result.current.addMembers([12], 'MEMBER'))
+    const [, add] = updateCachedWorkspace.mock.lastCall
+    expect(add(ws).teams[0].members.map(m => m.userId)).toEqual([11, 12])
+  })
+
+  test('takes off a person someone else already removed', async () => {
+    removeTeamMember.mockRejectedValue(Object.assign(new Error('That person is not on this team'), { status: 404 }))
+    const { result } = renderHook(() => useBoardTeam(ws, 7))
+
+    await act(() => result.current.removeMember(11))
+
+    expect(result.current.team.members).toEqual([])
   })
 
   test('keeps a person the server refused to remove', async () => {

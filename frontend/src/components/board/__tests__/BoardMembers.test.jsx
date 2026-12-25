@@ -1,6 +1,6 @@
 import React from 'react'
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import BoardMembers from '../BoardMembers'
 
@@ -182,6 +182,32 @@ describe('BoardMembers roles and removing', () => {
     await user.click(screen.getByRole('button', { name: 'Remove Aria Patel' }))
 
     expect(onRemove).toHaveBeenCalledTimes(1)
+  })
+
+  test('opens again to show a refusal that arrives after the list was closed', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    let refuse
+    const user = await openList({ onRemove: () => new Promise((_, reject) => { refuse = reject }) })
+    await user.click(screen.getByRole('button', { name: 'Remove Dan Kite' }))
+    await user.keyboard('{Escape}')
+
+    await act(async () => refuse(new Error('Not allowed')))
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Not allowed')
+  })
+
+  test('leaves focus alone when the person has moved on before the answer', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    let answer
+    const user = await openList({ onRemove: () => new Promise(resolve => { answer = resolve }) })
+    const other = document.body.appendChild(document.createElement('input'))
+    await user.click(screen.getByRole('button', { name: 'Remove Dan Kite' }))
+    await user.click(other)
+
+    await act(async () => answer())
+
+    expect(other).toHaveFocus()
+    other.remove()
   })
 
   test('shows why a removal was refused and keeps the list open', async () => {

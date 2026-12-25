@@ -144,7 +144,7 @@ are the ones actually requested.
 - `normalizeWorkspace(workspace, index)` maps the Spring DTO to
   `{workspaceId, name, isManager, isOwner, capabilities, members, people, managers, teams, boards}`; there is no `role` field. Ask `capabilities.js`, label with `roleLabels.js`.
   [dashboardApi.js:normalizeWorkspace]
-- `getCachedWorkspaces()`, `cacheWorkspace(workspace)`,
+- `getCachedWorkspaces()`, `cacheWorkspace(workspace)`, `updateCachedWorkspace(workspaceId, change)`,
   `forgetWorkspace(workspaceId)`, `forgetBoard(boardId)` and
   `withBoard(workspaces, workspaceId, board)` work on the workspaces loaded by
   the last `getDashboard()`. `workspaceStats(workspaces)` recomputes the
