@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import {
-  addTasks, clearFinishedTasks, deleteTask, getWhiteboard, parseTasks, pushTask, tasksProblem, updateTask,
+  addCards, addTasks, clearFinishedTasks, createArrows, createShapes, deleteArrow, deleteShape, deleteTask,
+  getWhiteboard, parseTasks, pushTask, removeFromWhiteboard, saveLayout, tasksProblem, updateShape, updateTask,
 } from '../whiteboardApi'
 import { updateCard } from '../boardApi'
-import { getWhiteboardFolded, setWhiteboardFolded, WHITEBOARD_KEY } from '../boardPrefsApi'
 import { assignablePeople } from '../teamsApi'
 
-afterEach(() => { vi.unstubAllGlobals(); localStorage.clear() })
+afterEach(() => { vi.unstubAllGlobals() })
 
 describe('parseTasks', () => {
   test('one task per non-empty line, without bullets, numbers or checkboxes', () => {
@@ -53,15 +53,28 @@ test('the requests follow the contract', async () => {
   ])
 })
 
-test('the fold is remembered per board, and narrow screens start folded', () => {
-  expect(getWhiteboardFolded(1)).toBe(false)
-  vi.stubGlobal('matchMedia', () => ({ matches: true }))
-  expect(getWhiteboardFolded(1)).toBe(true)
-  setWhiteboardFolded(1, false)
-  expect(getWhiteboardFolded(1)).toBe(false)
-  expect(getWhiteboardFolded(2)).toBe(true)
-  localStorage.setItem(WHITEBOARD_KEY, 'not json')
-  expect(getWhiteboardFolded(1)).toBe(true)
+test('the canvas requests follow the contract', async () => {
+  const fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }))
+  vi.stubGlobal('fetch', fetch)
+  await addCards(5, [{ cardId: 1, x: 2, y: 3 }])
+  await saveLayout(5, { items: [{ id: 1, x: 0, y: 0 }], shapes: [] })
+  await createShapes(5, [{ kind: 'BOX' }])
+  await updateShape(7, { text: 'a', version: 1 })
+  await deleteShape(7)
+  await createArrows(5, [{ from: { type: 'ITEM', id: 1 }, to: { type: 'SHAPE', id: 7 } }])
+  await deleteArrow(9)
+  await removeFromWhiteboard(5, { items: [1], shapes: [], arrows: [9] })
+
+  expect(fetch.mock.calls.map(([url, o]) => [o.method, url.replace(/^https?:\/\/[^/]+/, ''), o.body])).toEqual([
+    ['POST', '/board/5/whiteboard/cards', '{"cards":[{"cardId":1,"x":2,"y":3}]}'],
+    ['PATCH', '/board/5/whiteboard/layout', '{"items":[{"id":1,"x":0,"y":0}],"shapes":[]}'],
+    ['POST', '/board/5/whiteboard/shapes', '{"shapes":[{"kind":"BOX"}]}'],
+    ['PATCH', '/whiteboard/shapes/7', '{"text":"a","version":1}'],
+    ['DELETE', '/whiteboard/shapes/7', undefined],
+    ['POST', '/board/5/whiteboard/arrows', '{"arrows":[{"from":{"type":"ITEM","id":1},"to":{"type":"SHAPE","id":7}}]}'],
+    ['DELETE', '/whiteboard/arrows/9', undefined],
+    ['POST', '/board/5/whiteboard/remove', '{"items":[1],"shapes":[],"arrows":[9]}'],
+  ])
 })
 
 test('who can be assigned: team members and managers, once each, by name', () => {

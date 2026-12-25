@@ -44,6 +44,8 @@ final class BoardFixtures {
         column.setPosition(position);
         column.setBoard(board);
         column.setCards(new ArrayList<>(List.of(cards)));
+        // As loaded by JPA, each card points back at its column.
+        column.getCards().forEach(card -> card.setColum(column));
         return column;
     }
 

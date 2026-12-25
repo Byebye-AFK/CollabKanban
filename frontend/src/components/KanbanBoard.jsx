@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import KanbanColumn from './KanbanColumn'
 import CreateColumnModal from './CreateColumnModal'
 import CardModal from './CardModal'
@@ -51,6 +51,9 @@ export default function KanbanBoard({
   readOnly = false,
 }) {
   const [drag, setDrag] = useState(null)
+  // The element being dragged, listened to directly: once a live update has
+  // taken it off the page, its dragend reaches nothing else.
+  const dragSource = useRef(null)
   const [landedCardId, setLandedCardId] = useState(null)
   const landTimer = useRef(null)
 
@@ -66,20 +69,35 @@ export default function KanbanBoard({
     setDrag({ cardId, columnId })
   }, [])
 
+  // However the drag ends, drag mode ends with it. No pointer is pressed
+  // during a drag, so a press also means any earlier one is over.
+  useEffect(() => {
+    if (!drag) return undefined
+    const end = () => setDrag(null)
+    const source = dragSource.current
+    const events = ['dragend', 'drop', 'pointerdown']
+    events.forEach(name => document.addEventListener(name, end))
+    source?.addEventListener('dragend', end)
+    return () => {
+      events.forEach(name => document.removeEventListener(name, end))
+      source?.removeEventListener('dragend', end)
+    }
+  }, [drag])
+
   const handleDragEnd = useCallback(() => setDrag(null), [])
 
   /**
    * Wraps the move so the card can be flagged as "just landed" — the
    * flag is cleared on a timer once the settle animation has played.
    */
-  const handleMoveCard = useCallback(async (cardId, sourceColumnId, targetColumnId, targetIndex) => {
+  const handleMoveCard = useCallback(async (cardId, sourceColumnId, targetColumnId, targetIndex, version) => {
     setDrag(null)
     setLandedCardId(cardId)
     clearTimeout(landTimer.current)
     landTimer.current = setTimeout(() => setLandedCardId(null), LANDED_MS)
 
     try {
-      await onMoveCard?.(cardId, sourceColumnId, targetColumnId, targetIndex)
+      await onMoveCard?.(cardId, sourceColumnId, targetColumnId, targetIndex, version)
     } catch {
       setLandedCardId(null)
     }
@@ -135,7 +153,7 @@ export default function KanbanBoard({
         )}
       </div>
     ) : (
-    <div className="brd-stage">
+    <div className="brd-stage" onDragStartCapture={e => { dragSource.current = e.target }}>
       <div className="brd-columns">
         {columns.length === 0 && (
           <div className="ui-state brd-view-empty">

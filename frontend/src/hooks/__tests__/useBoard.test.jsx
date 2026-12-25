@@ -70,7 +70,7 @@ describe('moveCard', () => {
     })
 
     // Assert
-    expect(apiMoveCard).toHaveBeenCalledWith(100, 20, 1000, undefined)
+    expect(apiMoveCard).toHaveBeenCalledWith(100, 20, 1000, undefined, expect.any(AbortSignal))
   })
 
   test('sends the version the client last saw', async () => {
@@ -83,7 +83,7 @@ describe('moveCard', () => {
       await result.current.moveCard(100, 10, 20, 0)
     })
 
-    expect(apiMoveCard).toHaveBeenCalledWith(100, 20, 1000, 3)
+    expect(apiMoveCard).toHaveBeenCalledWith(100, 20, 1000, 3, expect.any(AbortSignal))
   })
 
   test('stores the version from the move response on the card', async () => {

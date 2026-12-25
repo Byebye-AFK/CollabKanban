@@ -9,7 +9,6 @@
 
 export const HIDDEN_KEY = 'kanban_hidden_columns'
 export const DISPLAY_KEY = 'kanban_board_display'
-export const WHITEBOARD_KEY = 'kanban_whiteboard_folded'
 
 export const DEFAULT_DISPLAY = Object.freeze({
   showDescriptions: true,
@@ -87,22 +86,4 @@ export function setDisplay(change) {
   const next = { ...getDisplay(), ...change }
   write(DISPLAY_KEY, next)
   return next
-}
-
-// ── Whiteboard ───────────────────────────────────────────────
-
-function readFoldedMap() {
-  const map = read(WHITEBOARD_KEY, {})
-  return map && typeof map === 'object' && !Array.isArray(map) ? map : {}
-}
-
-/** Whether the whiteboard is folded on a board: as last left, else folded on a narrow screen. */
-export function getWhiteboardFolded(boardId) {
-  const folded = readFoldedMap()[boardId]
-  if (typeof folded === 'boolean') return folded
-  return window.matchMedia?.('(max-width: 760px)').matches ?? false
-}
-
-export function setWhiteboardFolded(boardId, folded) {
-  write(WHITEBOARD_KEY, { ...readFoldedMap(), [boardId]: folded })
 }

@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Whatever a whiteboard task points at can still be deleted, and the task ends up where V6 says. */
 class WhiteboardDeletionIntegrationTest extends WhiteboardFixture {
 
-    private Long waitingId, pushedId, cardId;
+    private Long waitingId, pushedId, cardId, shapeId, placedCardId, placedId;
 
     @BeforeEach
     void putTasksOnTheWhiteboard() {
@@ -21,24 +21,35 @@ class WhiteboardDeletionIntegrationTest extends WhiteboardFixture {
         waitingId = items.get(0).id();
         pushedId = items.get(1).id();
         cardId = whiteboard.push(pushedId).card().getCardId();
+        // And the rest of a canvas: a shape, a placed card, and arrows between all of them.
+        shapeId = addShape(boardId);
+        placedCardId = newCard(doingId, "placed");
+        placedId = placeCard(boardId, placedCardId).getFirst().id();
+        addArrow(boardId, atTask(waitingId), atTask(pushedId));
+        addArrow(boardId, atTask(pushedId), atShape(shapeId));
+        addArrow(boardId, atShape(shapeId), atTask(placedId));
         signIn(manager);
     }
 
     private void assertBothWaiting() {
-        assertThat(list()).extracting(Item::id).containsExactly(waitingId, pushedId);
+        assertThat(list()).extracting(Item::id).containsExactly(waitingId, pushedId, placedId);
         assertThat(list()).allSatisfy(i -> assertThat(i.card()).isNull());
     }
 
     private void assertTasksGone() {
-        assertThat(count("whiteboard_item", "id IN (?, ?)", waitingId, pushedId)).isZero();
-        assertThat(count("card", "card_id = ?", cardId)).isZero();
+        assertThat(count("whiteboard_item", "id IN (?, ?, ?)", waitingId, pushedId, placedId)).isZero();
+        assertThat(count("card", "card_id IN (?, ?)", cardId, placedCardId)).isZero();
+        assertThat(count("whiteboard_shape", "id = ?", shapeId)).isZero();
+        assertThat(count("whiteboard_arrow", "board_id = ?", boardId)).isZero();
     }
 
     @Test
     void deletingTheCardReturnsItsTaskToWaiting() {
         cardService.deleteCard(cardId);
+        cardService.deleteCard(placedCardId);
 
         assertBothWaiting();
+        assertThat(count("whiteboard_arrow", "board_id = ?", boardId)).isEqualTo(3);
         // And it can be pushed again.
         assertThat(whiteboard.push(pushedId).item().card()).isNotNull();
     }
@@ -46,8 +57,10 @@ class WhiteboardDeletionIntegrationTest extends WhiteboardFixture {
     @Test
     void deletingTheColumnReturnsItsTasksToWaiting() {
         columService.deleteColum(todoId);
+        columService.deleteColum(doingId);
 
         assertBothWaiting();
+        assertThat(count("whiteboard_arrow", "board_id = ?", boardId)).isEqualTo(3);
     }
 
     @Test
@@ -93,7 +106,7 @@ class WhiteboardDeletionIntegrationTest extends WhiteboardFixture {
         userService.deleteUser(member.getUserId());
 
         signIn(manager);
-        assertThat(list()).extracting(Item::id).containsExactly(waitingId, pushedId);
+        assertThat(list()).extracting(Item::id).containsExactly(waitingId, pushedId, placedId);
         assertThat(list()).allSatisfy(i -> assertThat(i.createdBy()).isNull());
         assertThat(item(pushedId).card().cardId()).isEqualTo(cardId);
     }

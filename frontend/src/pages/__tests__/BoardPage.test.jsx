@@ -1,10 +1,14 @@
 import React from 'react'
 import { describe, test, expect, vi, beforeEach } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 
 const state = { board: null }
 const noop = () => {}
 const loads = vi.fn()
+const connects = vi.fn()
+const moves = vi.fn()
+const cardDeletes = vi.fn()
+const columnDeletes = vi.fn()
 
 vi.mock('../../hooks/useBoard', () => ({
   useBoard: () => ({
@@ -13,13 +17,13 @@ vi.mock('../../hooks/useBoard', () => ({
     error: null,
     isLive: true,
     loadBoard: loads,
-    connectBoardSocket: noop,
+    connectBoardSocket: connects,
     disconnectBoardSocket: noop,
     addColumn: noop,
     addCard: noop,
-    moveCard: noop,
-    deleteCard: noop,
-    deleteColumn: noop,
+    moveCard: moves,
+    deleteCard: cardDeletes,
+    deleteColumn: columnDeletes,
     editCard: noop,
     changeColumnType: noop,
     setKanbanMode: noop,
@@ -69,6 +73,7 @@ beforeEach(() => {
   getWhiteboard.mockReset().mockReturnValue(new Promise(() => {}))
 })
 
+const empty = { items: [], limit: 200, shapes: [], arrows: [], shapeLimit: 300, arrowLimit: 500 }
 const olderBackend = () => getWhiteboard.mockRejectedValue(Object.assign(new Error('Not found'), { status: 404 }))
 
 describe('BoardPage permissions', () => {
@@ -170,7 +175,7 @@ describe('BoardPage guide', () => {
 
   test('starts with the whiteboard for an editor who has one', async () => {
     const { default: userEvent } = await import('@testing-library/user-event')
-    getWhiteboard.mockResolvedValue({ items: [], limit: 200 })
+    getWhiteboard.mockResolvedValue(empty)
     show(twoColumns, 'g3@x.io')
     expect(await screen.findByRole('dialog', { name: 'Put everything on the whiteboard' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Next' }))
@@ -178,10 +183,10 @@ describe('BoardPage guide', () => {
   })
 
   test('someone who has seen the board guide is not shown the new step', async () => {
-    getWhiteboard.mockResolvedValue({ items: [], limit: 200 })
+    getWhiteboard.mockResolvedValue(empty)
     setGuideSeen({ email: 'g4@x.io' }, 'board')
     show(twoColumns, 'g4@x.io')
-    expect(await screen.findByRole('region', { name: 'Whiteboard' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Whiteboard' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
@@ -202,26 +207,39 @@ describe('BoardPage guide', () => {
 })
 
 describe('BoardPage whiteboard', () => {
+  const button = () => screen.queryByRole('button', { name: 'Whiteboard' })
+
   test('an older backend shows no whiteboard, no error and no card editing', async () => {
     olderBackend()
     renderPage({ canEdit: true })
     await act(async () => {})
 
-    expect(screen.queryByRole('region', { name: 'Whiteboard' })).not.toBeInTheDocument()
+    expect(button()).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(document.querySelector('.brd-card')).not.toHaveAttribute('tabindex')
   })
 
-  test('is shown above a board with no columns, and cards can be opened', async () => {
+  test('a backend with only the list has no canvas, but cards can still be opened', async () => {
     getWhiteboard.mockResolvedValue({ items: [], limit: 200 })
-    const empty = renderPage({ canEdit: true, columns: [] })
-    expect(await screen.findByRole('region', { name: 'Whiteboard' })).toBeInTheDocument()
-    expect(screen.getByText('This board is empty')).toBeInTheDocument()
-    empty.unmount()
-
     renderPage({ canEdit: true })
-    await screen.findByRole('region', { name: 'Whiteboard' })
+    await act(async () => {})
+
+    expect(button()).not.toBeInTheDocument()
     expect(document.querySelector('.brd-card')).toHaveAttribute('tabindex', '0')
+  })
+
+  test('the button opens it full screen, for viewers too, and Close returns to it', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event')
+    getWhiteboard.mockResolvedValue(empty)
+    renderPage({ canEdit: false, columns: [] })
+    const open = await screen.findByRole('button', { name: 'Whiteboard' })
+    expect(open).toHaveAttribute('data-guide', 'whiteboard')
+    await userEvent.click(open)
+
+    expect(screen.getByRole('dialog', { name: 'Whiteboard' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(open).toHaveFocus()
   })
 })
 
@@ -252,5 +270,67 @@ describe('BoardPage and a board that is not its own', () => {
 
     expect(loads).toHaveBeenCalledWith(5, { silent: true })
     vi.unstubAllGlobals()
+  })
+})
+
+describe('BoardPage and live messages', () => {
+  test('a card move refetches the whiteboard only for a card on it', async () => {
+    getWhiteboard.mockResolvedValue({ ...empty, items: [{ id: 1, name: 'Docs', card: { cardId: 100 }, x: 0, y: 0 }] })
+    renderPage({ canEdit: true })
+    await screen.findByRole('button', { name: 'Whiteboard' })
+    const onChange = connects.mock.lastCall[1]
+    getWhiteboard.mockClear()
+
+    await act(async () => { onChange(5, { cardId: 101 }) })
+    expect(getWhiteboard).not.toHaveBeenCalled()
+
+    await act(async () => { onChange(5, { cardId: 100 }) })
+    expect(getWhiteboard).toHaveBeenCalledTimes(1)
+
+    await act(async () => { onChange(5) })
+    expect(getWhiteboard).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('BoardPage and a refused move', () => {
+  test('says why', async () => {
+    moves.mockRejectedValueOnce(Object.assign(new Error('Someone else changed this card first.'), { status: 409 }))
+    renderPage({ canEdit: true, columns: [
+      { columnId: 1, name: 'Ready', type: 'TODO', position: 1, cards: [{ cardId: 100, title: 'Docs', position: 0 }] },
+      { columnId: 2, name: 'Done', type: 'DONE', position: 2, cards: [] },
+    ] })
+    const data = {}
+    const dataTransfer = { setData: (k, v) => { data[k] = v }, getData: k => data[k] }
+    fireEvent.dragStart(screen.getByText('Docs').closest('[draggable="true"]'), { dataTransfer })
+
+    await act(async () => {
+      fireEvent.drop(screen.getByRole('region', { name: 'Done' }).querySelector('.brd-cards'), { dataTransfer })
+    })
+
+    expect(screen.getByText('Someone else changed this card first.')).toBeInTheDocument()
+  })
+})
+
+describe('BoardPage and a delete that did not happen', () => {
+  test('says why for a card', async () => {
+    cardDeletes.mockRejectedValueOnce(new Error('Card kept.'))
+    renderPage({ canEdit: true })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete card' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirm delete card' })) })
+
+    expect(screen.getByText('Card kept.')).toBeInTheDocument()
+  })
+
+  test('says why for a column', async () => {
+    columnDeletes.mockRejectedValueOnce(new Error('The column was not deleted.'))
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderPage({ canEdit: true })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Column options for Ready' }))
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Delete column' })) })
+
+    expect(screen.getByText('The column was not deleted.')).toBeInTheDocument()
+    vi.restoreAllMocks()
   })
 })

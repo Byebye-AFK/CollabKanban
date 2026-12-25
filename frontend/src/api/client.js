@@ -50,18 +50,19 @@ export function notifySessionEnded(token = readToken()) {
 
 /**
  * @param {string} path
- * @param {{ method?: string, body?: object|string|FormData }} [options]
+ * @param {{ method?: string, body?: object|string|FormData, signal?: AbortSignal }} [options]
  *   An object body is JSON-serialised; a string is assumed already serialised;
  *   FormData is sent as it is, so the browser sets the multipart Content-Type.
  * @returns {Promise<any>} parsed JSON, or null for 204
  */
-export async function request(path, { method = 'GET', body } = {}) {
+export async function request(path, { method = 'GET', body, signal } = {}) {
   // The token this request was sent with, kept so a late 401 can be judged
   // against the session that is current when it arrives.
   const token = readToken()
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData
   const res = await fetch(`${API_BASE_URL}${path}`, {
     method,
+    ...(signal && { signal }),
     headers: {
       ...(isForm ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),

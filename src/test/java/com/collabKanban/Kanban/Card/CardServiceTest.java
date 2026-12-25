@@ -163,6 +163,21 @@ class CardServiceTest {
 
     // ── Move ─────────────────────────────────────────────────
     @Test
+    void aMoveAnswersAndBroadcastsTheColumnTheCardIsNowIn() {
+        Board board = board(1L);
+        when(cardRepo.findByCardId(100L)).thenReturn(card(100L, column(10L, board), 3L));
+        when(columRepo.findById(20L)).thenReturn(Optional.of(column(20L, board)));
+        when(cardRepo.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+
+        CardResponse res = service.moveCard(100L, move(20L, 2000L, 3L));
+
+        assertEquals(20L, res.getColumnId());
+        ArgumentCaptor<CardMovedEvent> event = ArgumentCaptor.forClass(CardMovedEvent.class);
+        verify(events).publishEvent(event.capture());
+        assertEquals(20L, event.getValue().res().getColumnId());
+    }
+
+    @Test
     void moveOfMissingCardIs404NotNullPointer() {
         when(cardRepo.findByCardId(99L)).thenReturn(null);
 

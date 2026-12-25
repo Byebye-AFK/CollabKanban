@@ -22,15 +22,18 @@ or STOMP themselves for these concerns.
 ### `whiteboardApi.js`
 
 - `getWhiteboard(boardId)`, `addTasks(boardId, tasks)`, `updateTask(id, changes)`,
-  `deleteTask(id)`, `pushTask(id)`, `clearFinishedTasks(boardId)`: the
-  `/board/{id}/whiteboard` and `/whiteboard/{id}` routes. An older backend
-  answers 404. [whiteboardApi.js]
+  `deleteTask(id)`, `pushTask(id)`, `clearFinishedTasks(boardId)`: the tasks, at
+  the `/board/{id}/whiteboard` and `/whiteboard/{id}` routes. [whiteboardApi.js]
+- `addCards(boardId, cards)`, `saveLayout(boardId, { items, shapes })`,
+  `createShapes`, `updateShape`, `deleteShape`, `createArrows`, `deleteArrow`,
+  `removeFromWhiteboard(boardId, { items, shapes, arrows })`:
+  the canvas. A server with no canvas answers the GET without `shapes`; an
+  older one still answers 404. [whiteboardApi.js]
 - `parseTasks(text)` gives one name per non-empty line, without bullets,
   numbers or checkboxes; `tasksProblem(names)` says why they cannot be sent
-  (over 100, or a name over 255 characters). [whiteboardApi.js:parseTasks]
+  (over 100, or a name over 255 characters). `cleanLine(text)` turns control
+  characters into single spaces. [whiteboardApi.js:parseTasks]
 
-`boardPrefsApi` also remembers the whiteboard fold per board
-(`kanban_whiteboard_folded`; folded by default at 760px and narrower), and
 `teamsApi.assignablePeople(team, workspace)` lists who a card can be given to.
 
 ### `apiError.js`
@@ -82,7 +85,7 @@ the parsed JSON otherwise. [boardApi.js:request]
 - `createColumn(columnPayload)`: `POST /column/create`. [boardApi.js:createColumn]
 - `deleteColumn(columnId)`: `DELETE /column/{columnId}`. [boardApi.js:deleteColumn]
 - `createCard(payload)`: `POST /card/create`. [boardApi.js:createCard]
-- `moveCard(cardId, targetColumnId, position, version)`: `PUT /card/move/{cardId}`
+- `moveCard(cardId, targetColumnId, position, version, signal)`: `PUT /card/move/{cardId}`
   with body `{targetColumnId, position}`, plus `version` when it is not null.
   The server answers 409 if that version is stale. [boardApi.js:moveCard]
 - `deleteCard(cardId)`: `DELETE /card/{cardId}`. [boardApi.js:deleteCard]
@@ -251,8 +254,8 @@ are the ones actually requested.
   members given only as names. Team ids are compared as strings.
   [teamsApi.js:canManageTeam, availableMembers, teamForBoard]
 - **Socket is receive-only.** Writes always go over REST. A subscription is
-  re-attached after every reconnect and then calls `onResync`, because the
-  simple broker cannot replay missed messages. A malformed frame calls
+  attached on the first connect and every reconnect, and then calls
+  `onResync`, because the simple broker cannot replay missed messages. A malformed frame calls
   `onMessage(null)`. `subscribeToBoard` throws if `boardId` is
   null, undefined or `''`, and returns its unsubscribe function without
   waiting for the connection.

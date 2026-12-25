@@ -7,6 +7,8 @@ import lombok.Setter;
 @Setter
 public class CardResponse {
     private Long cardId;
+    // Where the card is, so a move message is enough to redraw it.
+    private Long columnId;
     private String title;
     private String description;
     private Long position;

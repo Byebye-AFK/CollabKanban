@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useBoard } from '../hooks/useBoard'
 import { useWhiteboard } from '../hooks/useWhiteboard'
-import Whiteboard from '../components/Whiteboard'
+import BoardCanvas from '../components/whiteboard/BoardCanvas'
 import { useBoardTeam } from '../hooks/useBoardTeam'
 import AppShell from '../components/shell/AppShell'
 import PageHeader from '../components/shell/PageHeader'
 import GooeyInput from '../components/ui/GooeyInput'
-import { BoardIcon, InviteIcon, PlusIcon, RefreshIcon, TrashIcon, WarnIcon } from '../components/shell/icons'
+import { BoardIcon, GridIcon, InviteIcon, PlusIcon, RefreshIcon, TrashIcon, WarnIcon } from '../components/shell/icons'
 import KanbanBoard from '../components/KanbanBoard'
 import BoardMembers from '../components/board/BoardMembers'
 import DisplayMenu from '../components/board/DisplayMenu'
@@ -79,6 +79,12 @@ export default function BoardPage({
   const board = loadedBoard && String(loadedBoard.boardId) === String(boardId) ? loadedBoard : null
   const whiteboard = useWhiteboard(boardId)
   const refreshWhiteboard = whiteboard.refresh
+  const refreshForCard = whiteboard.refreshForCard
+  // A live message: a card move carries the card, anything else does not.
+  const onBoardMessage = useCallback(
+    (_, move) => (move ? refreshForCard(move.cardId) : refreshWhiteboard()),
+    [refreshForCard, refreshWhiteboard]
+  )
 
   // The board only carries its team's id; the team itself comes from the
   // workspace the board was opened in.
@@ -87,6 +93,7 @@ export default function BoardPage({
   const [deleting, setDeleting] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [notice, setNotice] = useState(null)
+  const [canvasOpen, setCanvasOpen] = useState(false)
 
   const [query, setQuery] = useState('')
   const [createColumnOpen, setCreateColumnOpen] = useState(false)
@@ -97,14 +104,15 @@ export default function BoardPage({
   useEffect(() => {
     if (!boardId) return undefined
     loadBoard(boardId)
-    connectBoardSocket(boardId, refreshWhiteboard)
+    connectBoardSocket(boardId, onBoardMessage)
     setHiddenIds(getHidden(boardId))
     // Dialogs opened for the last board do not carry over.
     setSharing(false)
     setAddingPeople(false)
     setCreateColumnOpen(false)
+    setCanvasOpen(false)
     return () => disconnectBoardSocket()
-  }, [boardId, loadBoard, connectBoardSocket, disconnectBoardSocket, refreshWhiteboard])
+  }, [boardId, loadBoard, connectBoardSocket, disconnectBoardSocket, onBoardMessage])
 
   const reloadBoard = useCallback(() => loadBoard(boardId, { silent: true }), [loadBoard, boardId])
   const people = useMemo(() => assignablePeople(team, workspace), [team, workspace])
@@ -138,6 +146,32 @@ export default function BoardPage({
       setNotice(err.message || 'Could not change Kanban mode')
     }
   }, [setKanbanMode])
+
+  // Rethrown, so the board also drops the card's landing animation.
+  const handleMoveCard = useCallback(async (...args) => {
+    try {
+      await moveCard(...args)
+    } catch (err) {
+      setNotice(err.message || 'Could not move the card')
+      throw err
+    }
+  }, [moveCard])
+
+  const handleDeleteCard = useCallback(async (...args) => {
+    try {
+      await deleteCard(...args)
+    } catch (err) {
+      setNotice(err.message || 'Could not delete the card')
+    }
+  }, [deleteCard])
+
+  const handleDeleteColumn = useCallback(async (columnId) => {
+    try {
+      await deleteColumn(columnId)
+    } catch (err) {
+      setNotice(err.message || 'Could not delete the column')
+    }
+  }, [deleteColumn])
 
   const toggleColumn = useCallback(
     (columnId) => setHiddenIds(toggleHidden(boardId, columnId)),
@@ -174,7 +208,7 @@ export default function BoardPage({
 
   // The guide shows how to move a card, so it waits for a saved card on
   // screen with another column to move it to, and for dialogs to close.
-  const isDialogOpen = sharing || addingPeople || createColumnOpen
+  const isDialogOpen = sharing || addingPeople || createColumnOpen || canvasOpen
   // It also waits to know whether there is a whiteboard to show first.
   const canShowMove = canEdit && whiteboard.settled && !query && !isDialogOpen && columns.length > 1
     && columns.some(c => (c.cards ?? []).some(card => !card._isOptimistic))
@@ -229,13 +263,13 @@ export default function BoardPage({
         onCreateColumnOpen={setCreateColumnOpen}
         onAddColumn={handleAddColumn}
         onAddCard={addCard}
-        onDeleteCard={deleteCard}
-        onDeleteColumn={deleteColumn}
+        onDeleteCard={handleDeleteCard}
+        onDeleteColumn={handleDeleteColumn}
         onHideColumn={toggleColumn}
         onChangeColumnType={handleChangeColumnType}
         onShowColumn={toggleColumn}
-        onMoveCard={moveCard}
-        onEditCard={whiteboard.available ? editCard : undefined}
+        onMoveCard={handleMoveCard}
+        onEditCard={whiteboard.supported ? editCard : undefined}
         onReloadBoard={reloadBoard}
         people={people}
         readOnly={!canEdit}
@@ -321,6 +355,12 @@ export default function BoardPage({
         {matchLabel && <span className="app-meta">{matchLabel}</span>}
 
         <div className="app-toolbar-right">
+          {board && whiteboard.available && (
+            <button type="button" className="ui-btn" data-guide="whiteboard" onClick={() => setCanvasOpen(true)}>
+              <GridIcon size={12} />
+              Whiteboard
+            </button>
+          )}
           <button className="ui-iconbtn" onClick={() => { loadBoard(boardId); refreshWhiteboard() }} aria-label="Refresh" title="Refresh">
             <RefreshIcon size={15} />
           </button>
@@ -348,17 +388,22 @@ export default function BoardPage({
         </div>
       </div>
 
-      {board && whiteboard.available && (
-        <Whiteboard
+      {body}
+
+      {canvasOpen && board && whiteboard.available && (
+        <BoardCanvas
           key={boardId}
-          boardId={boardId}
           whiteboard={whiteboard}
+          board={board}
           canEdit={canEdit}
+          people={people}
+          isLive={isLive}
+          onClose={() => setCanvasOpen(false)}
           onPushed={reloadBoard}
+          onEditCard={editCard}
+          onReloadBoard={reloadBoard}
         />
       )}
-
-      {body}
 
       {sharing && canShare && (
         <ShareDialog board={board} teamName={teamName} onClose={() => setSharing(false)} />

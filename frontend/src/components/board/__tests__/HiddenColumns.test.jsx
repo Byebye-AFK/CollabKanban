@@ -52,9 +52,9 @@ describe('HiddenColumns', () => {
     const onMoveCard = vi.fn()
     render(<HiddenColumns columns={columns} onMoveCard={onMoveCard} />)
 
-    dropOn(screen.getByRole('listitem', { name: 'Done, 2 cards' }), { cardId: 9, sourceColumnId: 1 })
+    dropOn(screen.getByRole('listitem', { name: 'Done, 2 cards' }), { cardId: 9, sourceColumnId: 1, version: 3 })
 
-    expect(onMoveCard).toHaveBeenCalledWith(9, 1, 4, 2)
+    expect(onMoveCard).toHaveBeenCalledWith(9, 1, 4, 2, 3)
   })
 
   test('ignores a drop that carries no card', () => {

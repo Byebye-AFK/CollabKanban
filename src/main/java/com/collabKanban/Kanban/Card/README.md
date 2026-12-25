@@ -21,8 +21,10 @@ This is the live update the frontend's `useBoard` hook subscribes to.
   `getCard(Long)`, `deleteCard(Long)`. Constructor-injected with `CardRepo`,
   `ColumRepo`, `UserRepo`, `WorkspaceAccess` and `ApplicationEventPublisher`.
 - `CardResponse` (built by the one private `toResponse(Card)` mapper):
-  `cardId`, `title`, `description`, `position`, `assignedTo` (user id or
-  null), `version`.
+  `cardId`, `columnId`, `title`, `description`, `position`, `assignedTo` (user
+  id or null), `assignedToName`, `assignedToAvatarPath`, `version`. The board
+  GET lists cards in the same shape (`Boards/BoardMapper.toCardResponse`), so
+  clients can apply a move message without refetching.
 - `Card` (`@Entity`, default table name):
   - `cardId`: IDENTITY.
   - `version`: `@Version Long`.
@@ -51,6 +53,8 @@ This is the live update the frontend's `useBoard` hook subscribes to.
     `TextRules`: a title is trimmed, 1 to 255 characters and one line; a
     description is at most 2000, may hold newlines and tabs but no other
     control characters, and is null when blank.
+    Whiteboard shapes use the same rules through `TextRules.text`, which keeps
+    blank text as typed.
   - Locks the column row with `lockColumn` (404 if missing) before computing
     the position, so concurrent creates in the same column, including the
     first card of an empty column, are serialised.

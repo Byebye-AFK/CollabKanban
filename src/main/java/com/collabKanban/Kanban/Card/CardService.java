@@ -217,6 +217,7 @@ public class CardService {
     private static CardResponse toResponse(Card card) {
         CardResponse res = new CardResponse();
         res.setCardId(card.getCardId());
+        res.setColumnId(card.getColum() == null ? null : card.getColum().getColumnId());
         res.setTitle(card.getTitle());
         res.setDescription(card.getDescription());
         res.setPosition(card.getPosition());

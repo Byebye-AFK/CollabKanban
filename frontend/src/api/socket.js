@@ -16,9 +16,6 @@ const RECONNECT_DELAY_MS = 5000
 const HEARTBEAT_MS = 10000
 
 let client = null
-// The simple broker has no replay, so the first connect and every later
-// reconnect are different events: only the latter leaves a gap to resync.
-let hasConnectedBefore = false
 let lastNotifiedStatus = false
 
 /** @type {Set<{destination: string, onMessage?: Function, onResync?: Function, stompSub: object|null}>} */
@@ -53,15 +50,13 @@ function attach(entry) {
 }
 
 function handleConnect() {
-  const isReconnect = hasConnectedBefore
-  hasConnectedBefore = true
-
   // @stomp/stompjs does not restore subscriptions across a reconnect;
   // re-subscribing here is what keeps a board live after a drop.
   entries.forEach(entry => {
     attach(entry)
-    // Anything broadcast while we were away is gone for good.
-    if (isReconnect) entry.onResync?.()
+    // The simple broker has no replay: what was broadcast before this, during
+    // a drop or between the first load and the first connect, is gone.
+    entry.onResync?.()
   })
 
   notifyConnection(true)
@@ -140,8 +135,8 @@ function getClient() {
  * @param {number|string} boardId
  * @param {{ onMessage?: (payload: object|null) => void,
  *           onResync?: () => void }} handlers
- *   onMessage fires per broadcast; onResync fires after a reconnect, where
- *   missed events mean the caller should refetch the board.
+ *   onMessage fires per broadcast; onResync fires when the connection opens
+ *   or reopens, where missed events mean the caller should refetch the board.
  * @returns {() => void} unsubscribe
  */
 export function subscribeToBoard(boardId, handlers = {}) {
@@ -191,7 +186,6 @@ export function disconnectSocket() {
 
   client.deactivate()
   client = null
-  hasConnectedBefore = false
   entries.forEach(entry => {
     entry.stompSub = null
   })
