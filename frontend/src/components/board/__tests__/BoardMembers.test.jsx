@@ -1,6 +1,6 @@
 import React from 'react'
-import { describe, test, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, test, expect, vi, afterEach } from 'vitest'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import BoardMembers from '../BoardMembers'
 
@@ -118,4 +118,106 @@ test('has a separate count for small screens, where only two avatars show', () =
   const { container } = render(<BoardMembers teamName="Design" members={members} />)
   expect(container.querySelector('.brd-more-narrow')).toHaveTextContent('+4')
   expect(container.querySelector('.brd-more-wide')).toHaveTextContent('+2')
+})
+
+describe('BoardMembers roles and removing', () => {
+  const LEADER = { ...SARA, role: 'TEAM_LEADER' }
+  const MEMBER = { ...DAN, role: 'MEMBER' }
+  const VIEWER = { ...ARIA, role: 'VIEWER' }
+  const me = { userId: SARA.userId }
+
+  async function openList(props = {}) {
+    const user = userEvent.setup()
+    render(<BoardMembers teamName="Design" members={[LEADER, MEMBER, VIEWER]} me={me} {...props} />)
+    await user.click(trigger('Design team, 3 members'))
+    return user
+  }
+
+  afterEach(() => vi.restoreAllMocks())
+
+  test('says beside each person what they may do', async () => {
+    await openList()
+
+    const rows = screen.getAllByRole('listitem')
+    expect(rows[0]).toHaveTextContent('Can manage')
+    expect(rows[1]).toHaveTextContent('Can edit')
+    expect(rows[2]).toHaveTextContent('Can view')
+  })
+
+  test('offers no Remove to someone who may not manage the team', async () => {
+    await openList()
+
+    expect(screen.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument()
+  })
+
+  test('offers Remove for everyone but yourself', async () => {
+    await openList({ onRemove: vi.fn() })
+
+    expect(screen.queryByRole('button', { name: 'Remove Sara Nolan' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove Dan Kite' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove Aria Patel' })).toBeInTheDocument()
+    expect(screen.getByText('Sara Nolan (you)')).toBeInTheDocument()
+  })
+
+  test('removes a person only after they confirm', async () => {
+    const onRemove = vi.fn().mockResolvedValue()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    const user = await openList({ onRemove })
+
+    await user.click(screen.getByRole('button', { name: 'Remove Dan Kite' }))
+    expect(confirm.mock.calls[0][0]).toMatch(/Dan Kite from the Design team[^]*need a new invite/)
+    expect(onRemove).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Remove Dan Kite' }))
+    expect(onRemove.mock.calls).toEqual([[DAN.userId]])
+    expect(trigger('Design team, 3 members')).toHaveFocus()
+  })
+
+  test('sends one request at a time', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const onRemove = vi.fn(() => new Promise(() => {}))
+    const user = await openList({ onRemove })
+
+    await user.click(screen.getByRole('button', { name: 'Remove Dan Kite' }))
+    await user.click(screen.getByRole('button', { name: 'Remove Aria Patel' }))
+
+    expect(onRemove).toHaveBeenCalledTimes(1)
+  })
+
+  test('opens again to show a refusal that arrives after the list was closed', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    let refuse
+    const user = await openList({ onRemove: () => new Promise((_, reject) => { refuse = reject }) })
+    await user.click(screen.getByRole('button', { name: 'Remove Dan Kite' }))
+    await user.keyboard('{Escape}')
+
+    await act(async () => refuse(new Error('Not allowed')))
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Not allowed')
+  })
+
+  test('leaves focus alone when the person has moved on before the answer', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    let answer
+    const user = await openList({ onRemove: () => new Promise(resolve => { answer = resolve }) })
+    const other = document.body.appendChild(document.createElement('input'))
+    await user.click(screen.getByRole('button', { name: 'Remove Dan Kite' }))
+    await user.click(other)
+
+    await act(async () => answer())
+
+    expect(other).toHaveFocus()
+    other.remove()
+  })
+
+  test('shows why a removal was refused and keeps the list open', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const onRemove = vi.fn().mockRejectedValue(new Error('A team needs at least one Team Leader'))
+    const user = await openList({ onRemove })
+
+    await user.click(screen.getByRole('button', { name: 'Remove Dan Kite' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('A team needs at least one Team Leader')
+    expect(screen.getByRole('button', { name: 'Remove Dan Kite' })).toBeEnabled()
+  })
 })

@@ -65,7 +65,9 @@ The hooks stay thin. REST, socket, and derivation logic lives in
   - `useTaskEditor`, `useShapeEditor` (drafts that refetches never replace),
     `useCanvasMessage`, `useRefocus` and `useDialogFocus`.
 - `useBoardTeam(workspace, teamId)` [useBoardTeam.js:useBoardTeam] returns
-  `{ team, canManage, addMembers }`. `addMembers(userIds)` resolves to
+  `{ team, canManage, addMembers, removeMember }`. `removeMember(userId)` takes
+  the person off the local team once the server agrees or says they were already
+  off it (404), else rejects. Both also update the cached workspace. `addMembers(userIds)` resolves to
   `{ added: number[], failed: { userId, message }[] }`, the shape that
   [api/teamsApi.js:addTeamMembers] returns.
 - `useGuide(part, user, isReady)` [useGuide.js:useGuide] opens a part of the

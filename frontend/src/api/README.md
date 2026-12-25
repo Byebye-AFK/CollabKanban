@@ -144,7 +144,7 @@ are the ones actually requested.
 - `normalizeWorkspace(workspace, index)` maps the Spring DTO to
   `{workspaceId, name, isManager, isOwner, capabilities, members, people, managers, teams, boards}`; there is no `role` field. Ask `capabilities.js`, label with `roleLabels.js`.
   [dashboardApi.js:normalizeWorkspace]
-- `getCachedWorkspaces()`, `cacheWorkspace(workspace)`,
+- `getCachedWorkspaces()`, `cacheWorkspace(workspace)`, `updateCachedWorkspace(workspaceId, change)`,
   `forgetWorkspace(workspaceId)`, `forgetBoard(boardId)` and
   `withBoard(workspaces, workspaceId, board)` work on the workspaces loaded by
   the last `getDashboard()`. `workspaceStats(workspaces)` recomputes the
@@ -194,7 +194,8 @@ are the ones actually requested.
   `{teamName, workSpaceId}`. [teamsApi.js:createTeam]
 - `teamForBoard(workspace, teamId)` and
   `withTeamMembers(workspace, teamId, people)` resolve a board's team and add
-  members to it locally. [teamsApi.js:teamForBoard, withTeamMembers]
+  members to it locally; `withoutTeamMember(workspace, teamId, userId)` takes one
+  off, and out of the workspace's people if that was their last team. [teamsApi.js:teamForBoard, withTeamMembers, withoutTeamMember]
 
 ## Invariants
 

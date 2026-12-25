@@ -212,6 +212,16 @@ export function cacheWorkspace(workspace) {
   )
 }
 
+/**
+ * Applies `change` to the cached copy of one workspace, if there is one.
+ * For a page whose own copy may be older than the cached one.
+ */
+export function updateCachedWorkspace(workspaceId, change) {
+  lastWorkspaces = lastWorkspaces.map(ws =>
+    ws.workspaceId === workspaceId ? change(ws) : ws,
+  )
+}
+
 /** Drops one workspace from the cached load. Returns the list now cached. */
 export function forgetWorkspace(workspaceId) {
   lastWorkspaces = lastWorkspaces.filter(ws => ws.workspaceId !== workspaceId)

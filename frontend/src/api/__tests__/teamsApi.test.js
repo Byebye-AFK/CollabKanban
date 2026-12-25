@@ -14,6 +14,7 @@ import {
   deleteTeam,
   teamForBoard,
   withTeamMembers,
+  withoutTeamMember,
 } from '../teamsApi'
 
 const workspaces = [
@@ -461,5 +462,14 @@ describe('managing a team', () => {
     fetchMock.mockResolvedValue(fail(400, 'Type the team name to confirm'))
 
     await expect(deleteTeam(3, 'x')).rejects.toThrow('Type the team name to confirm')
+  })
+})
+
+describe('withoutTeamMember', () => {
+  test('returns the same workspace when there is nobody to take off', () => {
+    const ws = { workspaceId: 1, people: [], teams: [{ id: 7, members: [{ userId: 11 }], memberCount: 1 }] }
+
+    expect(withoutTeamMember(ws, 7, 99)).toBe(ws)
+    expect(withoutTeamMember(ws, 8, 11)).toBe(ws)
   })
 })
